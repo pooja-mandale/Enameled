@@ -10,7 +10,7 @@ router.route('/')
     .get(testController.getAllTests)
     .post(authController.restrictTo('admin'), testController.createTest);
 
-router.get('/results/my-results', testController.getMyResults);
+router.get(['/my-results', '/results/my-results'], testController.getMyResults);
 
 router.route('/:id')
     .get(testController.getTest)
@@ -19,11 +19,9 @@ router.route('/:id')
 
 router.post('/:id/submit', testController.submitTest);
 
-// Questions nested routes? Or separate? 
-// testController doesn't have createQuestion nested in test route in the controller args, but logical REST pattern:
-// However, controller expects testId in params OR body.
-// Let's forward to separate question routes or handle here?
-// testController exports createQuestion, updateQuestion, deleteQuestion.
-// These are usually /questions/:id
+// Questions routes associated with tests
+router.post('/:testId/questions', authController.restrictTo('admin'), testController.createQuestion);
+router.patch('/questions/:id', authController.restrictTo('admin'), testController.updateQuestion);
+router.delete('/questions/:id', authController.restrictTo('admin'), testController.deleteQuestion);
 
 module.exports = router;

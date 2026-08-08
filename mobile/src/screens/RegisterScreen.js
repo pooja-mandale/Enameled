@@ -1,226 +1,194 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, ScrollView, Image } from 'react-native';
-import { TextInput, Button, Text, HelperText, useTheme } from 'react-native-paper';
+import React, { useState, useEffect } from 'react';
+import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, ScrollView, Image, Alert } from 'react-native';
+import { TextInput, Button, Text, HelperText, useTheme, Surface } from 'react-native-paper';
 import { useDispatch } from 'react-redux';
-import { useRegisterMutation, useSendOTPMutation } from '../redux/apis/authApi';
+import { useRegisterMutation } from '../redux/apis/authApi';
 import { setCredentials } from '../redux/slices/authSlice';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
 const RegisterScreen = ({ navigation }) => {
     const theme = useTheme();
+    const dispatch = useDispatch();
+
+    // Form State
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [phoneNumber, setPhoneNumber] = useState('');
-    const [otpCode, setOtpCode] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [isOtpSent, setIsOtpSent] = useState(false);
 
-    const [register, { isLoading, isError, error }] = useRegisterMutation();
-    const [sendOTP, { isLoading: isSendingOtp }] = useSendOTPMutation();
-    const dispatch = useDispatch();
-
-    const safeBool = (val) => !!val;
-
-    const handleSendOTP = async () => {
-        if (!phoneNumber) {
-            alert("Please enter a phone number");
-            return;
-        }
-        try {
-            const result = await sendOTP(phoneNumber).unwrap();
-            setIsOtpSent(true);
-            alert(result.message || "OTP sent! Check your phone or server console.");
-        } catch (err) {
-            console.error('Send OTP Error:', err);
-            alert(err.data?.message || "Failed to send OTP");
-        }
-    };
+    const [register, { isLoading: isRegistering, isError: isRegError, error: regError }] = useRegisterMutation();
 
     const handleRegister = async () => {
-        if (!name || !email || !password || !confirmPassword || !phoneNumber || !otpCode) {
-            alert("Please fill all fields and verify OTP");
+        const trimmedName = name.trim();
+        const trimmedEmail = email.trim().toLowerCase();
+        const trimmedPhone = phoneNumber.trim();
+
+        if (!trimmedName || !trimmedEmail || !password || !trimmedPhone) {
+            Alert.alert("Required", "All fields are required.");
             return;
         }
         if (password !== confirmPassword) {
-            alert("Passwords don't match");
+            Alert.alert("Mismatch", "Passwords do not match.");
             return;
         }
+
         try {
-            const result = await register({ name, email, password, phoneNumber, otpCode }).unwrap();
-
-            const user = result.data.user;
-            const token = result.token;
-            dispatch(setCredentials({ user, token }));
-
-            // 2. Check role from response
-            const userRole = user.role;
-
-            if (userRole === 'admin') {
-                alert("Admin Account Created Successfully!");
-                navigation.replace('AdminDashboard');
-            } else {
-                alert("Account Created Successfully!");
-                navigation.navigate('Login');
+            const payload = { 
+                name: trimmedName, 
+                email: trimmedEmail, 
+                password, 
+                passwordConfirm: confirmPassword, 
+                phoneNumber: trimmedPhone 
+            };
+            const result = await register(payload).unwrap();
+            
+            if (Platform.OS === 'android') {
+                const { ToastAndroid } = require('react-native');
+                ToastAndroid.show("Registration Successful!", ToastAndroid.LONG);
             }
+            Alert.alert("Success", "Account created! You can now log in.");
+            navigation.navigate('Login');
         } catch (err) {
-            console.log('Register Failed:', err);
+            console.log('Registration Error Caught:', err);
+            const errorMsg = err?.data?.message || "Registration failed. Try a different email.";
+            
+            // Explicitly show backend errors for transparency
+            Alert.alert('Registration Error', errorMsg);
+
+            if (Platform.OS === 'android') {
+                const { ToastAndroid } = require('react-native');
+                ToastAndroid.show(errorMsg, ToastAndroid.LONG);
+            }
         }
     };
 
-    // Dark Mode Gradient vs Light Mode
     const gradientColors = theme.dark
-        ? ['#19692C', '#004085']
-        : ['#28A745', '#3565C1']; // Green -> Blue (Daily Challenges theme)
+        ? ['#0F172A', '#1E293B', '#166534'] // Midnight -> Deep Green
+        : ['#1e3c72', '#2a5298', '#2ecc71'];
+
+    const C = theme.colors;
 
     return (
         <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.container}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={[styles.container, { backgroundColor: C.background }]}
         >
-            <StatusBar style={theme.dark ? "light" : "light"} />
+            <StatusBar style="light" />
             <LinearGradient
                 colors={gradientColors}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
                 style={styles.background}
             >
-                <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                    <View style={styles.headerContainer}>
-                        <View style={styles.logoCircleSmall}>
+                <ScrollView 
+                    style={{ flex: 1 }}
+                    contentContainerStyle={styles.scrollContent} 
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="always"
+                >
+
+                    <Animated.View entering={FadeInDown.duration(800)} style={styles.headerContainer}>
+                        <Surface style={[styles.logoCircle, { backgroundColor: '#fff' }]} elevation={4}>
                             <Image
-                                source={require('../../assets/Screenshot 2025-12-01 135332.png')}
-                                style={styles.logoImageSmall}
+                                source={require('../../assets/icon.png')}
+                                style={styles.logoImage}
                                 resizeMode="contain"
                             />
-                        </View>
-                        <Text style={[styles.appTitleText, { color: theme.dark ? theme.colors.primary : '#fff' }]}>Join Enamal</Text>
-                        <Text style={[styles.tagline, { color: theme.dark ? theme.colors.secondary : 'rgba(255,255,255,0.8)' }]}>Start your educational journey</Text>
-                    </View>
+                        </Surface>
+                        <Text style={[styles.appTitleText, { color: '#fff' }]}>Create Account</Text>
+                        <Text style={[styles.tagline, { color: 'rgba(255,255,255,0.85)' }]}>Unlock your personalized learning path</Text>
+                    </Animated.View>
 
-                    <View style={[styles.card, { backgroundColor: theme.colors.surface }]}>
-                        <TextInput
-                            label="Full Name"
-                            value={name}
-                            onChangeText={setName}
-                            mode="outlined"
-                            style={[styles.input, { backgroundColor: theme.colors.background }]}
-                            activeOutlineColor={theme.colors.primary}
-                            textColor={theme.colors.onSurface}
-                            left={<TextInput.Icon icon="account" color={theme.colors.onSurfaceVariant} />}
-                        />
+                    <Animated.View entering={FadeInUp.delay(300).duration(800)} style={styles.formWrapper}>
+                        <Surface style={[styles.card, { backgroundColor: theme.dark ? 'rgba(30, 41, 59, 0.8)' : 'rgba(255, 255, 255, 0.95)' }]} elevation={5}>
 
-                        <TextInput
-                            label="Email Address"
-                            value={email}
-                            onChangeText={setEmail}
-                            mode="outlined"
-                            style={[styles.input, { backgroundColor: theme.colors.background }]}
-                            activeOutlineColor={theme.colors.primary}
-                            textColor={theme.colors.onSurface}
-                            autoCapitalize="none"
-                            keyboardType="email-address"
-                            left={<TextInput.Icon icon="email" color={theme.colors.onSurfaceVariant} />}
-                        />
-
-                        <View style={styles.phoneContainer}>
-                            <TextInput
-                                label="Phone Number"
-                                value={phoneNumber}
-                                onChangeText={setPhoneNumber}
-                                mode="outlined"
-                                style={[styles.phoneInput, { backgroundColor: theme.colors.background }]}
-                                activeOutlineColor={theme.colors.primary}
-                                textColor={theme.colors.onSurface}
-                                keyboardType="phone-pad"
-                                left={<TextInput.Icon icon="phone" color={theme.colors.onSurfaceVariant} />}
+                            <TextInput 
+                                label="Full Name" 
+                                value={name} 
+                                onChangeText={setName} 
+                                mode="outlined" 
+                                style={styles.input} 
+                                textColor={C.onSurface}
+                                outlineStyle={[styles.inputOutline, { borderColor: C.outline }]} 
+                                activeOutlineColor={C.primary}
+                                left={<TextInput.Icon icon="account-outline" color={C.onSurfaceVariant} />} 
                             />
+                            <TextInput 
+                                label="Email Address" 
+                                value={email} 
+                                onChangeText={setEmail} 
+                                mode="outlined" 
+                                style={styles.input} 
+                                textColor={C.onSurface}
+                                outlineStyle={[styles.inputOutline, { borderColor: C.outline }]} 
+                                activeOutlineColor={C.primary}
+                                keyboardType="email-address" 
+                                autoCapitalize="none" 
+                                left={<TextInput.Icon icon="email-outline" color={C.onSurfaceVariant} />} 
+                            />
+                            <TextInput 
+                                label="Phone Number" 
+                                value={phoneNumber} 
+                                onChangeText={setPhoneNumber} 
+                                mode="outlined" 
+                                style={styles.input} 
+                                textColor={C.onSurface}
+                                outlineStyle={[styles.inputOutline, { borderColor: C.outline }]} 
+                                activeOutlineColor={C.primary}
+                                keyboardType="phone-pad" 
+                                left={<TextInput.Icon icon="phone-outline" color={C.onSurfaceVariant} />} 
+                            />
+
+                            <TextInput 
+                                label="Password" 
+                                value={password} 
+                                onChangeText={setPassword} 
+                                mode="outlined" 
+                                style={styles.input} 
+                                textColor={C.onSurface}
+                                outlineStyle={[styles.inputOutline, { borderColor: C.outline }]} 
+                                activeOutlineColor={C.primary}
+                                secureTextEntry={!showPassword} 
+                                left={<TextInput.Icon icon="lock-outline" color={C.onSurfaceVariant} />} 
+                                right={<TextInput.Icon icon={showPassword ? "eye-off" : "eye"} onPress={() => setShowPassword(!showPassword)} color={C.onSurfaceVariant}/>} 
+                            />
+                            <TextInput 
+                                label="Confirm Password" 
+                                value={confirmPassword} 
+                                onChangeText={setConfirmPassword} 
+                                mode="outlined" 
+                                style={styles.input} 
+                                textColor={C.onSurface}
+                                outlineStyle={[styles.inputOutline, { borderColor: C.outline }]} 
+                                activeOutlineColor={C.primary}
+                                secureTextEntry={!showPassword} 
+                                left={<TextInput.Icon icon="lock-check-outline" color={C.onSurfaceVariant} />} 
+                            />
+
                             <Button
                                 mode="contained"
-                                onPress={handleSendOTP}
-                                loading={isSendingOtp}
-                                disabled={isSendingOtp}
-                                style={styles.otpButton}
-                                labelStyle={{ fontSize: 12 }}
+                                onPress={handleRegister}
+                                style={[styles.registerBtn, { backgroundColor: C.primary }]}
+                                contentStyle={styles.registerBtnContent}
+                                labelStyle={[styles.registerBtnLabel, { color: '#fff' }]}
+                                loading={isRegistering}
+                                disabled={isRegistering}
                             >
-                                {isOtpSent ? "Resend" : "Send OTP"}
+                                REGISTER
                             </Button>
-                        </View>
 
-                        {isOtpSent && (
-                            <TextInput
-                                label="Enter OTP"
-                                value={otpCode}
-                                onChangeText={setOtpCode}
-                                mode="outlined"
-                                style={[styles.input, { backgroundColor: theme.colors.background }]}
-                                activeOutlineColor={theme.colors.primary}
-                                textColor={theme.colors.onSurface}
-                                keyboardType="number-pad"
-                                left={<TextInput.Icon icon="numeric" color={theme.colors.onSurfaceVariant} />}
-                            />
-                        )}
+                            <TouchableOpacity onPress={() => navigation.navigate('Login')} style={styles.loginLinkArea}>
+                                <Text style={[styles.loginText, { color: C.onSurfaceVariant }]}>
+                                    Already a member? <Text style={[styles.loginTextBold, { color: C.primary }]}>Sign In</Text>
+                                </Text>
+                            </TouchableOpacity>
 
-                        <TextInput
-                            label="Password"
-                            value={password}
-                            onChangeText={setPassword}
-                            mode="outlined"
-                            style={[styles.input, { backgroundColor: theme.colors.background }]}
-                            activeOutlineColor={theme.colors.primary}
-                            textColor={theme.colors.onSurface}
-                            secureTextEntry={!showPassword}
-                            left={<TextInput.Icon icon="lock" color={theme.colors.onSurfaceVariant} />}
-                            right={
-                                <TextInput.Icon
-                                    icon={showPassword ? "eye-off" : "eye"}
-                                    color={theme.colors.onSurfaceVariant}
-                                    onPress={() => setShowPassword(!showPassword)}
-                                />
-                            }
-                        />
-
-                        <TextInput
-                            label="Confirm Password"
-                            value={confirmPassword}
-                            onChangeText={setConfirmPassword}
-                            mode="outlined"
-                            style={[styles.input, { backgroundColor: theme.colors.background }]}
-                            activeOutlineColor={theme.colors.primary}
-                            textColor={theme.colors.onSurface}
-                            secureTextEntry={safeBool(!showPassword)}
-                            left={<TextInput.Icon icon="lock-check" color={theme.colors.onSurfaceVariant} />}
-                        />
-
-                        {isError && (
-                            <HelperText type="error" visible={safeBool(isError)} style={styles.errorText}>
-                                {error?.data?.message || 'Registration failed.'}
-                            </HelperText>
-                        )}
-
-                        <Button
-                            mode="contained"
-                            onPress={handleRegister}
-                            style={[styles.registerButton, { backgroundColor: theme.colors.primary }]}
-                            contentStyle={styles.buttonContent}
-                            labelStyle={[styles.buttonLabel, { color: theme.colors.onPrimary }]}
-                            loading={safeBool(isLoading)}
-                            disabled={safeBool(isLoading)}
-                        >
-                            Create Account
-                        </Button>
-
-                        <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-                            <Text style={[styles.loginLink, { color: theme.colors.onSurfaceVariant }]}>
-                                Already have an account? <Text style={[styles.loginLinkBold, { color: theme.colors.primary }]}>Sign In</Text>
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-
+                        </Surface>
+                    </Animated.View>
                 </ScrollView>
             </LinearGradient>
         </KeyboardAvoidingView>
@@ -230,35 +198,42 @@ const RegisterScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     background: { flex: 1 },
-    scrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 40, paddingHorizontal: 20 },
-    headerContainer: { alignItems: 'center', marginBottom: 15 },
-    logoCircleSmall: {
-        width: 70, height: 70,
-        borderRadius: 35, backgroundColor: '#fff',
+    scrollContent: { flexGrow: 1, paddingVertical: 60, paddingHorizontal: 20, alignItems: 'center' },
+
+    // Header
+    headerContainer: { alignItems: 'center', marginBottom: 25 },
+    logoCircle: {
+        width: 80, height: 80,
+        borderRadius: 20,
         justifyContent: 'center', alignItems: 'center',
-        elevation: 8, shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1, shadowRadius: 5,
-        marginBottom: 10
+        marginBottom: 15,
     },
-    logoImageSmall: { width: 50, height: 50 },
-    appTitleText: { fontSize: 28, fontWeight: 'bold' },
-    tagline: { fontSize: 14 },
+    logoImage: { width: 55, height: 55 },
+    appTitleText: { fontSize: 32, fontWeight: '900', letterSpacing: 1 },
+    tagline: { fontSize: 13, textAlign: 'center', fontWeight: '500' },
+
+    // Card
+    formWrapper: { width: '100%', maxWidth: 400 },
     card: {
-        width: width * 0.9, padding: 25, borderRadius: 20,
-        elevation: 15, shadowColor: "#000", shadowRadius: 20, shadowOpacity: 0.3,
-        shadowOffset: { width: 0, height: 10 }
+        padding: 24,
+        borderRadius: 30,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.2,
+        shadowRadius: 15,
     },
-    input: { marginBottom: 15 },
-    phoneContainer: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
-    phoneInput: { flex: 1, marginRight: 10 },
-    otpButton: { borderRadius: 10, height: 50, justifyContent: 'center' },
-    errorText: { textAlign: 'center', marginBottom: 10, fontSize: 14 },
-    registerButton: { borderRadius: 10, marginTop: 10 },
-    buttonContent: { height: 50 },
-    buttonLabel: { fontSize: 16, fontWeight: 'bold' },
-    loginLink: { marginTop: 20, textAlign: 'center' },
-    loginLinkBold: { fontWeight: 'bold' },
+    input: { marginBottom: 12, backgroundColor: 'transparent' },
+    inputOutline: { borderRadius: 15, borderWidth: 1.5 },
+
+    // Buttons
+    registerBtn: { marginTop: 10, borderRadius: 15, elevation: 4 },
+    registerBtnContent: { height: 56 },
+    registerBtnLabel: { fontSize: 16, fontWeight: '900', letterSpacing: 1 },
+
+    loginLinkArea: { marginTop: 20, alignSelf: 'center' },
+    loginText: { fontSize: 14 },
+    loginTextBold: { fontWeight: '800' },
+    errorText: { textAlign: 'center', fontWeight: 'bold' }
 });
 
 export default RegisterScreen;

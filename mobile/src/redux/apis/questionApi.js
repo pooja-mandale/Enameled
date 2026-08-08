@@ -11,18 +11,26 @@ export const questionApi = createApi({
             return headers;
         },
     }),
-    tagTypes: ['PYQ', 'MCQ'],
+    tagTypes: ['PYQ', 'MCQ', 'NCERT', 'Questions'],
     endpoints: (builder) => ({
         // PYQs
         getPYQs: builder.query({
             query: (chapterId) => `/questions/chapter/${chapterId}/pyq`,
-            providesTags: ['PYQ'],
+            providesTags: ['PYQ', 'Questions'],
         }),
         createPYQ: builder.mutation({
-            query: ({ chapterId, ...body }) => ({
+            query: ({ chapterId, formData, ...restBody }) => ({
                 url: `/questions/chapter/${chapterId}/pyq`,
                 method: 'POST',
-                body,
+                body: formData ? formData : restBody,
+            }),
+            invalidatesTags: ['PYQ'],
+        }),
+        updatePYQ: builder.mutation({
+            query: ({ id, formData, ...restBody }) => ({
+                url: `/questions/pyq/${id}`,
+                method: 'PATCH',
+                body: formData ? formData : restBody,
             }),
             invalidatesTags: ['PYQ'],
         }),
@@ -37,13 +45,21 @@ export const questionApi = createApi({
         // MCQs
         getMCQs: builder.query({
             query: (chapterId) => `/questions/chapter/${chapterId}/mcq`,
-            providesTags: ['MCQ'],
+            providesTags: ['MCQ', 'Questions'],
         }),
         createMCQ: builder.mutation({
-            query: ({ chapterId, ...body }) => ({
+            query: ({ chapterId, formData, ...restBody }) => ({
                 url: `/questions/chapter/${chapterId}/mcq`,
                 method: 'POST',
-                body,
+                body: formData ? formData : restBody,
+            }),
+            invalidatesTags: ['MCQ'],
+        }),
+        updateMCQ: builder.mutation({
+            query: ({ id, formData, ...restBody }) => ({
+                url: `/questions/mcq/${id}`,
+                method: 'PATCH',
+                body: formData ? formData : restBody,
             }),
             invalidatesTags: ['MCQ'],
         }),
@@ -54,14 +70,68 @@ export const questionApi = createApi({
             }),
             invalidatesTags: ['MCQ'],
         }),
+
+        // NCERT
+        getNCERT: builder.query({
+            query: (chapterId) => `/questions/chapter/${chapterId}/ncert`,
+            providesTags: ['NCERT', 'Questions'],
+        }),
+        createNCERT: builder.mutation({
+            query: ({ chapterId, formData, ...restBody }) => ({
+                url: `/questions/chapter/${chapterId}/ncert`,
+                method: 'POST',
+                body: formData ? formData : restBody,
+            }),
+            invalidatesTags: ['NCERT'],
+        }),
+        updateNCERT: builder.mutation({
+            query: ({ id, formData, ...restBody }) => ({
+                url: `/questions/ncert/${id}`,
+                method: 'PATCH',
+                body: formData ? formData : restBody,
+            }),
+            invalidatesTags: ['NCERT'],
+        }),
+        deleteNCERT: builder.mutation({
+            query: (id) => ({
+                url: `/questions/ncert/${id}`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: ['NCERT'],
+        }),
+
+        // Unified Manual Update & Delete
+        updateManualQuestion: builder.mutation({
+            query: (formData) => ({
+                url: `/admin-questions/manual`,
+                method: 'PATCH',
+                body: formData,
+            }),
+            invalidatesTags: ['Questions'],
+        }),
+        deleteManualQuestion: builder.mutation({
+            query: ({ type, questionId, targetId }) => ({
+                url: `/admin-questions/manual?type=${type}&questionId=${questionId}&targetId=${targetId || ''}`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: ['Questions'],
+        }),
     }),
 });
 
 export const {
     useGetPYQsQuery,
     useCreatePYQMutation,
+    useUpdatePYQMutation,
     useDeletePYQMutation,
     useGetMCQsQuery,
     useCreateMCQMutation,
+    useUpdateMCQMutation,
     useDeleteMCQMutation,
+    useGetNCERTQuery,
+    useCreateNCERTMutation,
+    useUpdateNCERTMutation,
+    useDeleteNCERTMutation,
+    useUpdateManualQuestionMutation,
+    useDeleteManualQuestionMutation,
 } = questionApi;

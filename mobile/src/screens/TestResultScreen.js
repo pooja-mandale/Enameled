@@ -1,102 +1,153 @@
-import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, ScrollView, Animated, Dimensions, Easing } from 'react-native';
 import { Text, Button, Surface, useTheme, IconButton } from 'react-native-paper';
-import { LinearGradient } from 'expo-linear-gradient';
 import { CommonActions } from '@react-navigation/native';
 import BrandHeader from '../components/BrandHeader';
+import { LinearGradient } from 'expo-linear-gradient';
+
+const { width } = Dimensions.get('window');
 
 const TestResultScreen = ({ route, navigation }) => {
-    const { score, totalMarks, percentage, testTitle } = route.params;
+    const { score, totalMarks, percentage, testTitle, streak, streakUpdated } = route.params;
     const theme = useTheme();
 
-    const getAppreciationData = (pct) => {
-        if (pct >= 80) return { title: "Elite Performance!", sub: "You've mastered this subject.", color: "#28A745", icon: "trophy" };
-        if (pct >= 60) return { title: "Well Done!", sub: "Great progress, keep going.", color: "#2196F3", icon: "star" };
-        if (pct >= 40) return { title: "Good Effort!", sub: "You're getting there!", color: "#FF9800", icon: "thumb-up" };
-        return { title: "Keep Practicing!", sub: "Mistakes are proof you're learning.", color: "#F44336", icon: "book-open-variant" };
+    // Animation States
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+    const slideUp = useRef(new Animated.Value(50)).current;
+    const countValue = useRef(new Animated.Value(0)).current;
+    const [displayCount, setDisplayCount] = useState(0);
+
+    // Percentage Counting Animation
+    useEffect(() => {
+        // Start Page Animations
+        Animated.parallel([
+            Animated.timing(fadeAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+            Animated.spring(slideUp, { toValue: 0, friction: 6, tension: 40, useNativeDriver: true }),
+            Animated.timing(countValue, { toValue: percentage, duration: 1500, easing: Easing.out(Easing.quad), useNativeDriver: false })
+        ]).start();
+
+        // Listener for the counting text
+        const id = countValue.addListener(({ value }) => {
+            setDisplayCount(Math.floor(value));
+        });
+
+        return () => countValue.removeListener(id);
+    }, [percentage]);
+
+    const getStatusDetails = (pct) => {
+        if (pct >= 80) return { title: "Elite Mastery", sub: "Brilliant! You've crushed this.", colors: ['#00d2ff', '#3a7bd5'], icon: "trophy-variant", label: "GOLD" };
+        if (pct >= 60) return { title: "Great Progress", sub: "Strong work, keep this momentum!", colors: ['#11998e', '#38ef7d'], icon: "medal", label: "SILVER" };
+        return { title: "Keep Growing", sub: "Review your gaps to level up!", colors: ['#FF512F', '#DD2476'], icon: "arm-flex", label: "BRONZE" };
     };
 
-    const data = getAppreciationData(percentage);
+    const status = getStatusDetails(percentage);
 
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-            <BrandHeader
-                title="Exam Result"
-                subtitle={testTitle}
-                showBack
-                navigation={navigation}
-            />
-            <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={[styles.summaryHeader, { backgroundColor: data.color + '15' }]}>
-                    <View style={styles.headerContent}>
-                        <Surface style={styles.iconCircle} elevation={4}>
-                            <IconButton icon={data.icon} size={60} iconColor={data.color} />
-                        </Surface>
-                        <Text style={[styles.appreciationText, { color: data.color }]}>{data.title}</Text>
-                        <Text style={[styles.appreciationSub, { color: theme.colors.onSurfaceVariant }]}>{data.sub}</Text>
-                    </View>
-                </View>
+            <BrandHeader title="Performance" subtitle={testTitle} showBack navigation={navigation} />
 
-                <View style={styles.content}>
-                    <Surface style={[styles.mainCard, { backgroundColor: theme.colors.surface }]} elevation={2}>
-                        <Text style={[styles.testLabel, { color: theme.colors.onSurfaceVariant }]}>Results for: {testTitle}</Text>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
 
-                        <View style={styles.scoreCircleContainer}>
-                            <View style={[styles.scoreRing, { borderColor: data.color + '20' }]}>
-                                <Text style={[styles.percentageMain, { color: data.color }]}>{percentage.toFixed(0)}%</Text>
-                                <Text style={[styles.pctLabel, { color: theme.colors.onSurfaceVariant }]}>SCORE</Text>
+                {/* Hero Section - Elevated Glass Card */}
+                <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideUp }] }}>
+                    <Surface style={[styles.mainScoreCard, { backgroundColor: theme.colors.surface }]} elevation={5}>
+                        <LinearGradient colors={status.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gradientHeader}>
+                            <View style={styles.statusLabelContainer}>
+                                <Text style={styles.statusLabelText}>{status.label}</Text>
                             </View>
-                        </View>
+                            <IconButton icon={status.icon} iconColor="#FFF" size={44} />
+                            <Text style={styles.scoreTitleText}>{status.title}</Text>
+                        </LinearGradient>
 
-                        <View style={styles.statsRow}>
-                            <View style={styles.statItem}>
-                                <Text style={[styles.statValue, { color: theme.colors.onSurface }]}>{score}</Text>
-                                <Text style={styles.statLabel}>Obtained</Text>
+                        <View style={styles.scoreBody}>
+                            <View style={styles.percentageContainer}>
+                                <Text style={[styles.percentageText, { color: status.colors[0] }]}>{displayCount}%</Text>
+                                <Text style={[styles.overallText, { color: theme.colors.textMuted }]}>OVERALL SCORE</Text>
                             </View>
-                            <View style={styles.statDivider} />
-                            <View style={styles.statItem}>
-                                <Text style={[styles.statValue, { color: theme.colors.onSurface }]}>{totalMarks}</Text>
-                                <Text style={styles.statLabel}>Total</Text>
+
+                            <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
+
+                            <View style={styles.quickStatsRow}>
+                                <View style={styles.quickStatItem}>
+                                    <Text style={[styles.quickStatValue, { color: theme.colors.textPrimary }]}>{score}</Text>
+                                    <Text style={[styles.quickStatLabel, { color: theme.colors.textMuted }]}>Correct</Text>
+                                </View>
+                                <View style={[styles.verticalDivider, { backgroundColor: theme.colors.divider }]} />
+                                <View style={styles.quickStatItem}>
+                                    <Text style={[styles.quickStatValue, { color: theme.colors.textPrimary }]}>{totalMarks}</Text>
+                                    <Text style={[styles.quickStatLabel, { color: theme.colors.textMuted }]}>Questions</Text>
+                                </View>
                             </View>
                         </View>
                     </Surface>
+                </Animated.View>
 
-                    <View style={styles.breakdownSection}>
-                        <Text style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>Performance Insight</Text>
-                        <View style={styles.insightsGrid}>
-                            <Surface style={[styles.insightCard, { borderLeftColor: '#28A745' }]} elevation={1}>
-                                <IconButton icon="check-circle" iconColor="#28A745" size={24} />
-                                <View>
-                                    <Text style={styles.insightCount}>{score}</Text>
-                                    <Text style={styles.insightLabel}>Correct</Text>
-                                </View>
-                            </Surface>
-                            <Surface style={[styles.insightCard, { borderLeftColor: '#F44336' }]} elevation={1}>
-                                <IconButton icon="close-octagon" iconColor="#F44336" size={24} />
-                                <View>
-                                    <Text style={styles.insightCount}>{totalMarks - score}</Text>
-                                    <Text style={styles.insightLabel}>Needs Work</Text>
-                                </View>
-                            </Surface>
-                        </View>
+                {/* Secondary Stats Section */}
+                <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideUp }] }}>
+                    <Text style={[styles.sectionHeader, { color: theme.colors.textPrimary }]}>Detailed Breakdown</Text>
+
+                    <View style={styles.gridContainer}>
+                        <Surface style={[styles.infoBox, { backgroundColor: theme.colors.surface }]} elevation={1}>
+                            <IconButton icon="timer-outline" size={24} iconColor="#5C6BC0" />
+                            <Text style={[styles.infoValue, { color: theme.colors.textPrimary }]}>12m 30s</Text>
+                            <Text style={[styles.infoLabel, { color: theme.colors.textMuted }]}>Time Spent</Text>
+                        </Surface>
+
+                        <Surface style={[styles.infoBox, { backgroundColor: theme.colors.surface }]} elevation={1}>
+                            <IconButton icon="bullseye-arrow" size={24} iconColor="#FF7043" />
+                            <Text style={[styles.infoValue, { color: theme.colors.textPrimary }]}>{Math.round(percentage)}%</Text>
+                            <Text style={[styles.infoLabel, { color: theme.colors.textMuted }]}>Accuracy</Text>
+                        </Surface>
                     </View>
 
-                    <Surface style={[styles.tipCard, { backgroundColor: data.color + '10', borderColor: data.color + '30' }]}>
-                        <IconButton icon="lightbulb-on-outline" iconColor={data.color} size={24} />
-                        <Text style={[styles.tipText, { color: theme.colors.onSurface }]}>
-                            {percentage >= 80 ? "Perfect! Try the advance modules." : "Reviewing the wrong answers will help you bridge the gap."}
+                    {/* Streak Celebration (Conditional) */}
+                    {streakUpdated && (
+                        <LinearGradient colors={['#FF8008', '#FFC837']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.streakBanner}>
+                            <View style={styles.streakIconCircle}>
+                                <IconButton icon="fire" iconColor="#FF8008" size={24} />
+                            </View>
+                            <View style={{ marginLeft: 15 }}>
+                                <Text style={styles.streakMainText}>Fire Streak! {streak} Days</Text>
+                                <Text style={styles.streakSubText}>Consistency is your superpower.</Text>
+                            </View>
+                        </LinearGradient>
+                    )}
+
+                    {/* Pro Insight Card */}
+                    <Surface style={[styles.insightCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]} elevation={0}>
+                        <View style={styles.insightHeader}>
+                            <IconButton icon="creation" iconColor={theme.colors.primary} size={20} />
+                            <Text style={[styles.insightTitle, { color: theme.colors.textMuted }]}>AI ADVISOR</Text>
+                        </View>
+                        <Text style={[styles.insightContent, { color: theme.colors.textSecondary }]}>
+                            {percentage >= 80
+                                ? "Your speed and accuracy are in the top 5%. You should focus on 'Advanced Applications' in the next module."
+                                : "You struggled with the last 3 questions. Try reviewing 'Chapter 4: Core Concepts' before retaking."}
                         </Text>
                     </Surface>
+                </Animated.View>
 
+                {/* Action Footer */}
+                <View style={styles.footer}>
+                    <Button
+                        mode="outlined"
+                        onPress={() => navigation.dispatch(CommonActions.goBack())}
+                        style={[styles.btnSecondary, { borderColor: theme.colors.outline }]}
+                        textColor={theme.colors.textPrimary}
+                    >
+                        Review
+                    </Button>
                     <Button
                         mode="contained"
-                        onPress={() => navigation.dispatch(CommonActions.goBack())}
-                        style={[styles.finishBtn, { backgroundColor: theme.colors.primary }]}
-                        labelStyle={styles.finishBtnLabel}
+                        onPress={() => navigation.navigate('Home')}
+                        style={styles.btnPrimary}
+                        contentStyle={{ height: 55 }}
+                        labelStyle={{ fontWeight: 'bold', fontSize: 16 }}
                     >
-                        Return to Hall
+                        Continue Journey
                     </Button>
                 </View>
+
                 <View style={{ height: 50 }} />
             </ScrollView>
         </View>
@@ -105,60 +156,89 @@ const TestResultScreen = ({ route, navigation }) => {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    summaryHeader: {
-        paddingVertical: 40,
-        paddingHorizontal: 20,
-        borderBottomLeftRadius: 40,
-        borderBottomRightRadius: 40,
-        alignItems: 'center',
+    scrollContent: { padding: 20 },
+
+    // Main Score Card Styles
+    mainScoreCard: {
+        borderRadius: 32,
+        overflow: 'hidden',
+        marginBottom: 30,
     },
-    headerContent: { alignItems: 'center' },
-    closeBtn: { position: 'absolute', top: 45, right: 10 },
-    iconCircle: {
-        width: 100,
-        height: 100,
-        borderRadius: 50,
-        backgroundColor: '#fff',
+    gradientHeader: {
+        paddingVertical: 30,
+        alignItems: 'center',
         justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 15,
-        elevation: 6,
     },
-    appreciationText: { fontSize: 26, fontWeight: 'bold' },
-    appreciationSub: { fontSize: 13, marginTop: 4 },
-    content: { padding: 20 },
-    mainCard: { borderRadius: 25, padding: 20, alignItems: 'center' },
-    testLabel: { fontSize: 12, fontWeight: 'bold', marginBottom: 20, textAlign: 'center', opacity: 0.6 },
-    scoreCircleContainer: { marginBottom: 25 },
-    scoreRing: {
-        width: 140,
-        height: 140,
-        borderRadius: 70,
-        borderWidth: 8,
-        justifyContent: 'center',
+    statusLabelContainer: {
+        position: 'absolute',
+        top: 15,
+        right: 15,
+        backgroundColor: 'rgba(255,255,255,0.2)',
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        borderRadius: 20,
+    },
+    statusLabelText: { color: '#FFF', fontSize: 10, fontWeight: 'bold', letterSpacing: 1 },
+    scoreTitleText: { color: '#FFF', fontSize: 24, fontWeight: 'bold', marginTop: 5 },
+
+    scoreBody: {
+        padding: 25,
         alignItems: 'center',
     },
-    percentageMain: { fontSize: 42, fontWeight: '900' },
-    pctLabel: { fontSize: 10, fontWeight: 'bold', marginTop: -5, letterSpacing: 2 },
-    statsRow: { flexDirection: 'row', width: '100%', justifyContent: 'space-around', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#f0f0f0', paddingTop: 20 },
-    statItem: { alignItems: 'center' },
-    statValue: { fontSize: 22, fontWeight: 'bold' },
-    statLabel: { fontSize: 11, color: '#999', marginTop: 2 },
-    statDivider: { width: 1, height: 30, backgroundColor: '#f0f0f0' },
+    percentageContainer: {
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    percentageText: { fontSize: 64, fontWeight: '900', letterSpacing: -2 },
+    overallText: { fontSize: 12, fontWeight: 'bold', letterSpacing: 2 },
 
-    breakdownSection: { marginTop: 30 },
-    sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 15, marginLeft: 5 },
-    insightsGrid: { flexDirection: 'row', gap: 15 },
-    insightCard: { flex: 1, backgroundColor: '#fff', borderRadius: 15, padding: 12, flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4 },
-    insightCount: { fontSize: 20, fontWeight: 'bold', color: '#333' },
-    insightLabel: { fontSize: 10, color: '#888' },
+    divider: { height: 1, width: '100%', marginBottom: 20 },
 
-    tipCard: { marginTop: 25, borderRadius: 15, padding: 15, flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
-    tipText: { flex: 1, fontSize: 12, lineHeight: 18, marginRight: 10 },
+    quickStatsRow: { flexDirection: 'row', width: '100%', justifyContent: 'space-evenly' },
+    quickStatItem: { alignItems: 'center' },
+    quickStatValue: { fontSize: 20, fontWeight: 'bold' },
+    quickStatLabel: { fontSize: 12 },
+    verticalDivider: { width: 1, height: 30 },
 
-    finishBtn: { marginTop: 35, borderRadius: 15, paddingVertical: 5 },
-    finishBtnLabel: { fontSize: 16, fontWeight: 'bold' },
+    // Grid / Breakdown
+    sectionHeader: { fontSize: 18, fontWeight: 'bold', marginBottom: 15, marginLeft: 5 },
+    gridContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+    infoBox: {
+        width: (width - 55) / 2,
+        borderRadius: 24,
+        padding: 15,
+        alignItems: 'center',
+    },
+    infoValue: { fontSize: 18, fontWeight: 'bold' },
+    infoLabel: { fontSize: 11, marginTop: 4 },
+
+    // Streak Banner
+    streakBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 20,
+        borderRadius: 24,
+        marginBottom: 25,
+    },
+    streakIconCircle: { backgroundColor: '#FFF', borderRadius: 50, padding: 2 },
+    streakMainText: { color: '#FFF', fontSize: 18, fontWeight: 'bold' },
+    streakSubText: { color: 'rgba(255,255,255,0.8)', fontSize: 12 },
+
+    // Insight Card
+    insightCard: {
+        borderRadius: 24,
+        padding: 20,
+        marginBottom: 30,
+        borderWidth: 1,
+    },
+    insightHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginLeft: -10 },
+    insightTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 1 },
+    insightContent: { fontSize: 14, lineHeight: 22 },
+
+    // Footer
+    footer: { flexDirection: 'row', gap: 15, alignItems: 'center' },
+    btnPrimary: { flex: 2, borderRadius: 18, elevation: 3 },
+    btnSecondary: { flex: 1, borderRadius: 18, borderWidth: 1.5 },
 });
 
 export default TestResultScreen;
-

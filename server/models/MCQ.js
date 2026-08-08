@@ -3,19 +3,31 @@ const mongoose = require('mongoose');
 const mcqSchema = new mongoose.Schema({
     title: {
         type: String,
-        required: [true, 'MCQ must have a title'],
-        trim: true
+        trim: true,
+        default: 'MCQ Question'
     },
     chapter: {
         type: mongoose.Schema.ObjectId,
         ref: 'Chapter',
         required: [true, 'MCQ must belong to a chapter']
     },
+    question: String,
+    text: String,
+    answer: String,
+    correctAnswer: String,
+    options: [String],
+    explanation: String,
+    explanationImage: String,
+    questionImage: String,
     questions: [{
-        question: { type: String, required: true },
-        options: [String],
+        question: String,
+        text: String,
+        answer: String,
         correctAnswer: String,
-        explanation: String
+        options: [String],
+        explanation: String,
+        explanationImage: String,
+        questionImage: String
     }],
     createdAt: {
         type: Date,

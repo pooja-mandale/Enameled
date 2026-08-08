@@ -21,6 +21,10 @@ export const plannerApi = createApi({
             query: (date) => `/planner?date=${date}`,
             providesTags: ['PlannerTask'],
         }),
+        getRoadmap: builder.query({
+            query: () => `/planner?roadmap=true`,
+            providesTags: ['PlannerTask'],
+        }),
         createPlannerTask: builder.mutation({
             query: (body) => ({
                 url: '/planner',
@@ -42,6 +46,27 @@ export const plannerApi = createApi({
                 url: `/planner/${id}`,
                 method: 'DELETE',
             }),
+            async onQueryStarted(id, { dispatch, queryFulfilled }) {
+                const patchResult = dispatch(
+                    plannerApi.util.updateQueryData('getRoadmap', undefined, (draft) => {
+                        if (draft?.data?.tasks) {
+                            draft.data.tasks = draft.data.tasks.filter(t => t._id !== id);
+                        }
+                    })
+                );
+                try {
+                    await queryFulfilled;
+                } catch {
+                    patchResult.undo();
+                }
+            },
+            invalidatesTags: ['PlannerTask'],
+        }),
+        resetPlannerTasks: builder.mutation({
+            query: () => ({
+                url: '/planner/reset',
+                method: 'DELETE',
+            }),
             invalidatesTags: ['PlannerTask'],
         }),
     }),
@@ -49,7 +74,9 @@ export const plannerApi = createApi({
 
 export const {
     useGetPlannerTasksQuery,
+    useGetRoadmapQuery,
     useCreatePlannerTaskMutation,
     useUpdatePlannerTaskMutation,
     useDeletePlannerTaskMutation,
+    useResetPlannerTasksMutation,
 } = plannerApi;

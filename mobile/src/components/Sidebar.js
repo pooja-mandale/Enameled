@@ -1,10 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, Animated, Dimensions, Image, ScrollView, Modal, TouchableWithoutFeedback, Share } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Animated, Dimensions, Image, ScrollView, Modal, TouchableWithoutFeedback, Share, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Text, IconButton, Divider, useTheme, Avatar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector, useDispatch } from 'react-redux';
-import { logout, setTheme } from '../redux/slices/authSlice';
+import { logout, setTheme, setSidebarOpen } from '../redux/slices/authSlice';
 
 const { width, height } = Dimensions.get('window');
 
@@ -12,7 +12,7 @@ const Sidebar = ({ visible, onClose }) => {
     const theme = useTheme();
     const navigation = useNavigation();
     const dispatch = useDispatch();
-    const { user, darkMode } = useSelector((state) => state.auth);
+    const { user, darkMode, sidebarOpen } = useSelector((state) => state.auth);
     const slideAnim = useRef(new Animated.Value(-width * 0.8)).current;
 
     // Calculate days to exam (Target: May 1st, 2026)
@@ -22,7 +22,7 @@ const Sidebar = ({ visible, onClose }) => {
     const daysToExam = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
     useEffect(() => {
-        if (visible) {
+        if (sidebarOpen) {
             Animated.timing(slideAnim, {
                 toValue: 0,
                 duration: 300,
@@ -35,11 +35,34 @@ const Sidebar = ({ visible, onClose }) => {
                 useNativeDriver: true,
             }).start();
         }
-    }, [visible]);
+    }, [sidebarOpen]);
+
+    const handleClose = () => {
+        dispatch(setSidebarOpen(false));
+    };
 
     const handleLogout = () => {
-        dispatch(logout());
-        onClose();
+        if (Platform.OS === 'web') {
+            const confirmed = window.confirm("Are you sure you want to logout?");
+            if (confirmed) {
+                dispatch(logout());
+                handleClose();
+            }
+        } else {
+            Alert.alert(
+                "Logout",
+                "Are you sure you want to logout?",
+                [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                        text: "Logout", style: "destructive", onPress: () => {
+                            dispatch(logout());
+                            handleClose();
+                        }
+                    }
+                ]
+            );
+        }
     };
 
     const toggleNightMode = () => {
@@ -49,7 +72,7 @@ const Sidebar = ({ visible, onClose }) => {
     const handleInvite = async () => {
         try {
             await Share.share({
-                message: 'Check out the Enamal Education App! Learn smart and grow fast. Download now at: https://enamal.app',
+                message: 'Check out the Enamel Education App! Learn smart and grow fast. Download now at: https://enamel.app',
             });
         } catch (error) {
             alert(error.message);
@@ -66,12 +89,12 @@ const Sidebar = ({ visible, onClose }) => {
     return (
         <Modal
             transparent
-            visible={visible}
-            onRequestClose={onClose}
+            visible={sidebarOpen}
+            onRequestClose={handleClose}
             animationType="none"
         >
             <View style={styles.overlay}>
-                <TouchableWithoutFeedback onPress={onClose}>
+                <TouchableWithoutFeedback onPress={handleClose}>
                     <View style={styles.backdrop} />
                 </TouchableWithoutFeedback>
 
@@ -83,24 +106,7 @@ const Sidebar = ({ visible, onClose }) => {
                     }
                 ]}>
                     <ScrollView showsVerticalScrollIndicator={false}>
-                        {/* Profile Header */}
-                        <View style={styles.header}>
-                            <View style={styles.profileRow}>
-                                <Avatar.Image
-                                    size={70}
-                                    source={user?.avatar ? { uri: user.avatar } : require('../../assets/icon.png')}
-                                    style={styles.avatar}
-                                />
-                                <IconButton
-                                    icon="pencil"
-                                    size={20}
-                                    iconColor={darkMode ? '#fff' : '#333'}
-                                    style={styles.editBtn}
-                                    onPress={() => { onClose(); navigation.navigate('Profile'); }}
-                                />
-                            </View>
-                            <Text style={[styles.userName, { color: darkMode ? '#fff' : '#333' }]}>{user?.name || 'User Name'}</Text>
-                        </View>
+                        {/* Removed Profile Header */}
 
                         {/* Exam Countdown Section */}
                         <TouchableOpacity style={[styles.streakBox, { backgroundColor: darkMode ? '#1A1A1A' : '#f8f9fa', borderColor: darkMode ? '#333' : '#eee' }]} onPress={() => { }}>
@@ -114,24 +120,24 @@ const Sidebar = ({ visible, onClose }) => {
                         </TouchableOpacity>
 
                         {/* Menu Items */}
-                        <MenuItem icon="crown" label="Go Premium" color="#FFD700" onPress={() => { onClose(); navigation.navigate('Subscription'); }} />
-                        <MenuItem icon="fire" label="Streaks (Daily Practice)" color="#FF7A00" onPress={() => { onClose(); navigation.navigate('Attendance'); }} />
-                        <MenuItem icon="post-outline" label="Blogs" onPress={() => { onClose(); navigation.navigate('Blogs'); }} />
-                        <MenuItem icon="coffee" label="Chill Corner" onPress={() => { onClose(); navigation.navigate('MainTabs', { screen: 'ChillCorner' }); }} />
-                        <MenuItem icon="file-chart-outline" label="Weekly Report" onPress={() => { onClose(); alert("Weekly Report coming soon!"); }} />
+                        <MenuItem icon="crown" label="Go Premium" color="#FFD700" onPress={() => { handleClose(); navigation.navigate('Subscription'); }} />
+                        <MenuItem icon="calendar-question" label="Daily Practice Questions" color="#FF7A00" onPress={() => { handleClose(); navigation.navigate('Attendance'); }} />
+                        <MenuItem icon="coffee" label="Chill Corner" onPress={() => { handleClose(); navigation.navigate('MainTabs', { screen: 'ChillCorner' }); }} />
 
                         <Divider style={[styles.divider, { backgroundColor: darkMode ? '#333' : '#eee' }]} />
                         <Text style={[styles.sectionHeader, { color: darkMode ? '#777' : '#999' }]}>Actions</Text>
 
-                        <MenuItem icon="message-outline" label="Contact Us" onPress={() => { onClose(); navigation.navigate('ContactUs'); }} />
+                        <MenuItem icon="message-outline" label="Contact Us" onPress={() => { handleClose(); navigation.navigate('ContactUs'); }} />
+                        <MenuItem icon="information-outline" label="About Us" onPress={() => { handleClose(); navigation.navigate('AboutUs'); }} />
+                        <MenuItem icon="chart-timeline-variant" label="My Activity" onPress={() => { handleClose(); navigation.navigate('MyActivity'); }} />
                         <MenuItem icon="share-variant-outline" label="Invite & Get Premium" onPress={handleInvite} />
                         <MenuItem
                             icon={darkMode ? "weather-sunny" : "weather-night"}
                             label={darkMode ? "Light Mode" : "Night Mode"}
                             onPress={toggleNightMode}
                         />
-                        <MenuItem icon="shield-check-outline" label="Privacy Policy" onPress={() => { onClose(); alert("Privacy Policy coming soon!"); }} />
-                        <MenuItem icon="logout" label="Log off" color="#F44336" onPress={handleLogout} />
+                        <MenuItem icon="shield-check-outline" label="Privacy Policy" onPress={() => { handleClose(); navigation.navigate('PrivacyPolicy'); }} />
+                        <MenuItem icon="logout" label="Logout" color="#F44336" onPress={handleLogout} />
                     </ScrollView>
                 </Animated.View>
             </View>

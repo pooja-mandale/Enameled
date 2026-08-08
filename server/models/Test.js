@@ -31,8 +31,19 @@ const testSchema = new mongoose.Schema({
     },
     mockModule: {
         type: Number,
-        enum: [1, 2, 3],
+        enum: [1, 2, 3, 4, 5, 6],
         required: function () { return this.type === 'mock'; }
+    },
+    className: {
+        type: String,
+        trim: true
+    },
+    unitName: {
+        type: String,
+        trim: true
+    },
+    unitNumber: {
+        type: Number
     },
     category: {
         type: String,

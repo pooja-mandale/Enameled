@@ -1,60 +1,57 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, FlatList, Alert } from 'react-native';
-import { Text, Surface, IconButton, useTheme, FAB, Portal, Modal, Button, TextInput, ActivityIndicator, Checkbox } from 'react-native-paper';
+import { Text, Surface, IconButton, useTheme, FAB, Portal, Modal, Button, TextInput, ActivityIndicator } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useGetPlannerTasksQuery, useCreatePlannerTaskMutation, useDeletePlannerTaskMutation } from '../redux/apis/plannerApi';
-import { useGetAllSubjectsQuery } from '../redux/apis/contentApi';
+import { useGetRoadmapQuery, useCreatePlannerTaskMutation, useDeletePlannerTaskMutation, useUpdatePlannerTaskMutation } from '../redux/apis/plannerApi';
+import { useGetAllSubjectsQuery, useGetChaptersBySubjectQuery } from '../redux/apis/contentApi';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import BrandHeader from '../components/BrandHeader';
+import { confirmAction } from '../utils/alertHelper';
 
-const formatDate = (date) => {
-    const d = new Date(date);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const ChapterSelector = ({ subjectId, selectedChapter, onSelect }) => {
+    const { data: chaptersData, isLoading } = useGetChaptersBySubjectQuery(subjectId);
+    const chapters = chaptersData?.data?.chapters || [];
 
-const addDays = (date, days) => {
-    const result = new Date(date);
-    result.setDate(result.getDate() + days);
-    return result;
-};
+    if (isLoading) return <ActivityIndicator size="small" style={{ marginVertical: 10 }} />;
 
-const startOfWeek = (date) => {
-    const d = new Date(date);
-    const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-    return new Date(d.setDate(diff));
-};
-
-const isSameDay = (d1, d2) => {
-    return d1.getFullYear() === d2.getFullYear() &&
-        d1.getMonth() === d2.getMonth() &&
-        d1.getDate() === d2.getDate();
+    return (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
+            {chapters.map((ch, index) => (
+                <TouchableOpacity
+                    key={`admin-planner-chapter-${ch._id || index}-${index}`}
+                    style={[styles.chip, selectedChapter === ch._id && { backgroundColor: '#FF7A00' }]}
+                    onPress={() => onSelect(ch._id)}
+                >
+                    <Text style={[styles.chipText, selectedChapter === ch._id && { color: '#fff' }]}>{ch.title}</Text>
+                </TouchableOpacity>
+            ))}
+        </ScrollView>
+    );
 };
 
 const AdminPlannerScreen = ({ navigation }) => {
     const theme = useTheme();
-    const [selectedDate, setSelectedDate] = useState(new Date());
     const [modalVisible, setModalVisible] = useState(false);
 
     // Form State
     const [taskTitle, setTaskTitle] = useState('');
     const [selectedSubject, setSelectedSubject] = useState(null);
     const [selectedChapter, setSelectedChapter] = useState(null);
+    const [priority, setPriority] = useState('1');
+    const [note, setNote] = useState('');
+    const [editingTaskId, setEditingTaskId] = useState(null);
 
     // API Calls
-    const { data: tasksData, isLoading: isLoadingTasks } = useGetPlannerTasksQuery(formatDate(selectedDate));
+    const { data: roadmapData, isLoading: isLoadingRoadmap, refetch } = useGetRoadmapQuery();
     const { data: subjectsData } = useGetAllSubjectsQuery();
     const [createTask, { isLoading: isCreating }] = useCreatePlannerTaskMutation();
+    const [updateTask, { isLoading: isUpdating }] = useUpdatePlannerTaskMutation();
     const [deleteTask] = useDeletePlannerTaskMutation();
 
-    // Filter only Admin tasks for this view?
-    // The API returns both, but as an Admin, I probably only want to see tasks *I* created (GLOBAL ones).
-    // Or maybe just show all and tag them.
-    const tasks = tasksData?.data?.tasks?.filter(t => t.type === 'admin') || [];
+    const tasks = roadmapData?.data?.tasks || [];
     const subjects = subjectsData?.data?.subjects || [];
 
-    // Calendar Strip Logic
-    const startDate = startOfWeek(new Date(), { weekStartsOn: 1 });
-    const dates = Array.from({ length: 14 }).map((_, i) => addDays(startDate, i));
+    const insets = useSafeAreaInsets();
 
     const handleSaveTask = async () => {
         if (!taskTitle || !selectedSubject) {
@@ -63,20 +60,40 @@ const AdminPlannerScreen = ({ navigation }) => {
         }
 
         try {
-            await createTask({
+            const taskPayload = {
                 title: taskTitle,
-                date: selectedDate,
+                date: new Date(), // Using today's date for storage, sequence is controlled by priority
                 subject: selectedSubject,
                 chapter: selectedChapter,
-                isGlobal: true // Critical for Admin tasks
-            }).unwrap();
+                priority: Number(priority),
+                note,
+                isGlobal: true
+            };
+            // ... (rest of handleSaveTask)
+
+            if (editingTaskId) {
+                await updateTask({ id: editingTaskId, ...taskPayload }).unwrap();
+                Alert.alert("Success", "Roadmap item updated.");
+            } else {
+                await createTask(taskPayload).unwrap();
+                Alert.alert("Success", "Strategic task added to roadmap.");
+            }
 
             closeModal();
-            Alert.alert("Success", "Global task assigned to all students.");
+            refetch();
         } catch (err) {
-            Alert.alert("Error", "Failed to create task");
-            console.error(err);
+            Alert.alert("Error", `Failed to ${editingTaskId ? 'update' : 'create'} task`);
         }
+    };
+
+    const openEditModal = (task) => {
+        setTaskTitle(task.title);
+        setSelectedSubject(task.subject?._id);
+        setSelectedChapter(task.chapter?._id);
+        setPriority(String(task.priority || '1'));
+        setNote(task.note || '');
+        setEditingTaskId(task._id);
+        setModalVisible(true);
     };
 
     const closeModal = () => {
@@ -84,100 +101,105 @@ const AdminPlannerScreen = ({ navigation }) => {
         setTaskTitle('');
         setSelectedSubject(null);
         setSelectedChapter(null);
+        setPriority('1');
+        setNote('');
+        setEditingTaskId(null);
     };
 
     const handleDelete = (id) => {
-        Alert.alert(
-            "Delete Assignment",
-            "This will remove the assignment for all students. Continue?",
-            [
-                { text: "Cancel", style: "cancel" },
-                { text: "Delete", onPress: () => deleteTask(id), style: "destructive" }
-            ]
+        confirmAction(
+            "Remove Step",
+            "Are you sure you want to remove this strategic step from the roadmap?",
+            async () => {
+                await deleteTask(id).unwrap();
+                refetch();
+            }
         );
     };
 
-    const renderDateItem = ({ item }) => {
-        const isSelected = isSameDay(item, selectedDate);
-        const dayName = item.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
-        const dayNumber = item.getDate();
-        const isToday = isSameDay(item, new Date());
-
-        return (
-            <TouchableOpacity
-                onPress={() => setSelectedDate(item)}
-                style={[
-                    styles.dateItem,
-                    isSelected && { backgroundColor: theme.colors.primary, elevation: 5 },
-                    isToday && !isSelected && { borderColor: theme.colors.primary, borderWidth: 1 }
-                ]}
-            >
-                <Text style={[styles.dayName, isSelected && { color: 'rgba(255,255,255,0.7)' }]}>{dayName}</Text>
-                <Text style={[styles.dayNumber, isSelected && { color: '#fff' }]}>{dayNumber}</Text>
-            </TouchableOpacity>
-        );
-    };
-
-    const renderTask = ({ item }) => (
+    const renderTask = ({ item, index }) => (
         <Surface style={styles.taskCard} elevation={2}>
+            <View style={styles.sequenceBadge}>
+                <Text style={styles.sequenceNumber}>{index + 1}</Text>
+            </View>
             <View style={styles.taskContent}>
                 <View style={styles.headerRow}>
-                    <View style={styles.badgeContainer}>
-                        <Text style={styles.badgeText}>GLOBAL ASSIGNMENT</Text>
+                    <Text style={styles.taskTitle}>{item.title}</Text>
+                    <View style={styles.actionIcons}>
+                        <IconButton
+                            icon="pencil-outline"
+                            iconColor={theme.colors.primary}
+                            size={20}
+                            onPress={() => openEditModal(item)}
+                        />
+                        <IconButton
+                            icon="trash-can-outline"
+                            iconColor="#FF3B30"
+                            size={20}
+                            onPress={() => handleDelete(item._id)}
+                        />
                     </View>
-                    <IconButton
-                        icon="trash-can-outline"
-                        iconColor="#FF3B30"
-                        size={20}
-                        onPress={() => handleDelete(item._id)}
-                    />
                 </View>
 
-                <Text style={styles.taskTitle}>{item.title}</Text>
-
                 <View style={styles.tagRow}>
-                    <View style={[styles.subjectTag, { backgroundColor: theme.colors.primary + '15' }]}>
-                        <Text style={[styles.tagText, { color: theme.colors.primary }]}>{item.subject?.name}</Text>
+                    <View style={[styles.subjectTag, { backgroundColor: theme.dark ? 'rgba(255,255,255,0.05)' : '#F0F4F8' }]}>
+                        <Text style={[styles.tagText, { color: theme.dark ? '#fff' : '#444' }]}>{item.subject?.name}</Text>
                     </View>
-                    {item.chapter && (
-                        <Text style={styles.chapterSubtitle}>• {item.chapter.title}</Text>
-                    )}
+                    {item.chapter ? (
+                        <Text style={[styles.chapterSubtitle, { color: theme.dark ? 'rgba(255,255,255,0.4)' : '#888' }]}>• {item.chapter.title}</Text>
+                    ) : null}
+                </View>
+
+                {item.note ? (
+                    <View style={[styles.noteBox, { backgroundColor: theme.dark ? 'rgba(111, 66, 193, 0.1)' : '#F8F5FF' }]}>
+                        <Text style={[styles.noteText, { color: theme.dark ? 'rgba(255,255,255,0.6)' : '#555' }]}>{item.note}</Text>
+                    </View>
+                ) : null}
+
+                <View style={[styles.footerRow, { borderTopColor: theme.dark ? 'rgba(255,255,255,0.05)' : '#F0F4F8' }]}>
+                    <View style={styles.priorityBox}>
+                        <IconButton icon="chart-line" size={14} iconColor={theme.dark ? 'rgba(255,255,255,0.3)' : '#888'} style={{ margin: 0 }} />
+                        <Text style={[styles.rankText, { color: theme.dark ? 'rgba(255,255,255,0.3)' : '#888' }]}>Priority {item.priority || 1}</Text>
+                    </View>
+                    <View style={[styles.adoptionBadge, { backgroundColor: theme.dark ? 'rgba(40, 167, 69, 0.1)' : '#E8F5E9' }]}>
+                        <IconButton icon="account-check" size={16} iconColor="#28A745" style={{ margin: 0 }} />
+                        <Text style={[styles.adoptionText, { color: '#2E7D32' }]}>{item.adoptionCount || 0} ADOPTIONS</Text>
+                    </View>
                 </View>
             </View>
         </Surface>
     );
 
     return (
-        <View style={[styles.container, { backgroundColor: '#F5F6FA' }]}>
+        <View style={[styles.container, { backgroundColor: theme.dark ? '#131722' : '#EBF1F8' }]}>
             <BrandHeader
-                title="Class Planner"
-                subtitle="Assign tasks to all students"
+                title="Roadmap Builder"
+                subtitle="Expert Strategy"
                 showBack
+                navigation={navigation}
             />
 
-            <View style={styles.calendarContainer}>
-                <FlatList
-                    data={dates}
-                    renderItem={renderDateItem}
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    keyExtractor={(item) => item.toString()}
-                    contentContainerStyle={styles.dateList}
-                />
+            <View style={styles.roadmapHeading}>
+                <LinearGradient 
+                    colors={theme.dark ? ['#1A1F2E', '#1A1F2E'] : ['#F0F2F5', '#E5E9F2']} 
+                    style={[styles.tipGradient, { borderColor: theme.dark ? 'rgba(255,255,255,0.05)' : '#DCE5EE' }]} 
+                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                >
+                    <IconButton icon="lightbulb-on" iconColor={theme.dark ? '#FFD700' : '#1A1C1E'} size={20} />
+                    <Text style={[styles.tipText, { color: theme.dark ? 'rgba(255,255,255,0.7)' : '#444' }]}>Design the sequential path students will follow in their Expert Guide.</Text>
+                </LinearGradient>
             </View>
 
             <View style={styles.tasksSection}>
                 <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionTitle}>
-                        {isSameDay(selectedDate, new Date()) ? 'Today' : selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </Text>
-                    <View style={styles.countBadge}>
-                        <Text style={styles.countText}>{tasks.length} Assigned</Text>
+                    <Text style={[styles.sectionTitle, { color: theme.dark ? '#FFF' : '#1A1C1E' }]}>Strategic steps</Text>
+                    <View style={[styles.countBadge, { backgroundColor: theme.dark ? '#1A1F2E' : '#FFF', borderColor: theme.dark ? 'rgba(255,255,255,0.1)' : '#DCE5EE' }]}>
+                        <Text style={styles.countText}>{tasks.length} STEPS</Text>
                     </View>
                 </View>
 
-                {isLoadingTasks ? (
-                    <ActivityIndicator size="large" color={theme.colors.primary} style={{ marginTop: 20 }} />
+                {isLoadingRoadmap ? (
+                    <ActivityIndicator size="large" color={theme.colors.primary} style={{ marginTop: 50 }} />
                 ) : (
                     <FlatList
                         data={tasks}
@@ -186,9 +208,10 @@ const AdminPlannerScreen = ({ navigation }) => {
                         contentContainerStyle={styles.taskList}
                         ListEmptyComponent={
                             <View style={styles.emptyContainer}>
-                                <IconButton icon="notebook-check-outline" size={60} iconColor="#ccc" />
-                                <Text style={styles.emptyTitle}>No assignments yet</Text>
-                                <Text style={styles.emptySubtitle}>Tap + to assign a task for this day</Text>
+                                <IconButton icon="map-marker-path" size={80} iconColor={theme.dark ? '#333' : '#E0E0E0'} />
+                                <Text style={[styles.emptyTitle, { color: theme.dark ? '#FFF' : '#1A1C1E' }]}>Your Roadmap is Empty</Text>
+                                <Text style={[styles.emptySubtitle, { color: theme.dark ? 'rgba(255,255,255,0.4)' : '#888' }]}>Start adding strategic steps to guide your students through the syllabus.</Text>
+                                <Button mode="contained" onPress={() => setModalVisible(true)} style={styles.emptyBtn}>Create First Step</Button>
                             </View>
                         }
                     />
@@ -198,50 +221,84 @@ const AdminPlannerScreen = ({ navigation }) => {
             <FAB
                 style={[styles.fab, { backgroundColor: theme.colors.primary }]}
                 icon="plus"
-                onPress={() => setModalVisible(true)}
+                onPress={() => { closeModal(); setModalVisible(true); }}
                 color="#fff"
-                label="ASSIGN TASK"
+                label="ADD STEP"
             />
 
             <Portal>
                 <Modal
                     visible={modalVisible}
                     onDismiss={closeModal}
-                    contentContainerStyle={styles.modalContent}
+                    contentContainerStyle={[styles.modalContent, { backgroundColor: theme.dark ? '#1A1F2E' : '#FFF' }]}
                 >
-                    <Text style={styles.modalTitle}>New Global Assignment</Text>
-                    <Text style={styles.modalSubtitle}>This will appear on every student's planner.</Text>
+                    <Text style={[styles.modalTitle, { color: theme.dark ? '#FFF' : '#1A1C1E' }]}>{editingTaskId ? 'Edit Step' : 'New Roadmap Step'}</Text>
+                    <Text style={[styles.modalSubtitle, { color: theme.dark ? 'rgba(255,255,255,0.4)' : '#888' }]}>This task will be part of the global sequential plan.</Text>
 
                     <TextInput
-                        label="Task Title"
+                        label="Task Title (e.g., Week 1: Basic Algebra)"
                         value={taskTitle}
                         onChangeText={setTaskTitle}
                         mode="outlined"
                         style={styles.input}
                     />
 
-                    <Text style={styles.label}>Select Subject</Text>
+                    <Text style={[styles.label, { color: theme.dark ? '#FFF' : '#1A1C1E' }]}>Subject Focus</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
                         {subjects.map((sub, index) => (
                             <TouchableOpacity
-                                key={`admin-planner-subject-${sub._id || index}-${index}`}
-                                style={[styles.chip, selectedSubject === sub._id && { backgroundColor: theme.colors.primary }]}
-                                onPress={() => setSelectedSubject(sub._id)}
+                                key={`roadmap-subject-${sub._id || index}-${index}`}
+                                style={[styles.chip, { backgroundColor: selectedSubject === sub._id ? theme.colors.primary : (theme.dark ? '#252B3B' : '#F0F2F5') }]}
+                                onPress={() => {
+                                    setSelectedSubject(sub._id);
+                                    setSelectedChapter(null);
+                                }}
                             >
-                                <Text style={[styles.chipText, selectedSubject === sub._id && { color: '#fff' }]}>{sub.name}</Text>
+                                <Text style={[styles.chipText, { color: selectedSubject === sub._id ? '#fff' : (theme.dark ? 'rgba(255,255,255,0.6)' : '#444') }]}>{sub.name}</Text>
                             </TouchableOpacity>
                         ))}
                     </ScrollView>
 
+                    {selectedSubject ? (
+                        <>
+                            <Text style={[styles.label, { color: theme.dark ? '#FFF' : '#1A1C1E' }]}>Specific Chapter (Optional)</Text>
+                            <ChapterSelector subjectId={selectedSubject} selectedChapter={selectedChapter} onSelect={setSelectedChapter} />
+                        </>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', gap: 15, alignItems: 'center', marginBottom: 20 }}>
+                        <TextInput
+                            label="Sequence Rank"
+                            value={priority}
+                            onChangeText={setPriority}
+                            mode="outlined"
+                            style={{ flex: 1, backgroundColor: 'transparent' }}
+                            keyboardType="numeric"
+                            placeholder="e.g. 1"
+                        />
+                        <Text style={{ flex: 2, fontSize: 12, color: theme.dark ? 'rgba(255,255,255,0.3)' : '#888' }}>Lower number = first in list.</Text>
+                    </View>
+
+                    <TextInput
+                        label="Strategic Note for Students"
+                        value={note}
+                        onChangeText={setNote}
+                        mode="outlined"
+                        multiline
+                        numberOfLines={3}
+                        style={styles.input}
+                        placeholder="e.g. Finish this in 2 days, then move to chapter 2."
+                    />
+
                     <View style={styles.modalActions}>
-                        <Button mode="text" onPress={closeModal} textColor="gray">Cancel</Button>
+                        <Button mode="text" onPress={closeModal} textColor={theme.dark ? 'rgba(255,255,255,0.4)' : 'gray'}>Cancel</Button>
                         <Button
                             mode="contained"
                             onPress={handleSaveTask}
-                            loading={isCreating}
+                            loading={isCreating || isUpdating}
                             style={styles.modalBtn}
                         >
-                            Assign Plan
+                            {editingTaskId ? 'Update Step' : 'Add to Roadmap'}
                         </Button>
                     </View>
                 </Modal>
@@ -252,41 +309,88 @@ const AdminPlannerScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    calendarContainer: { marginTop: 10 },
-    dateList: { paddingHorizontal: 20, paddingBottom: 10 },
-    dateItem: { width: 60, height: 80, borderRadius: 16, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginHorizontal: 5, elevation: 3 },
-    dayName: { fontSize: 10, color: '#999', fontWeight: 'bold' },
-    dayNumber: { fontSize: 20, fontWeight: 'bold', marginTop: 4, color: '#333' },
-    tasksSection: { flex: 1, padding: 20 },
-    sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
-    sectionTitle: { fontSize: 20, fontWeight: 'bold', color: '#333' },
-    countBadge: { backgroundColor: '#E3F2FD', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, marginLeft: 10 },
-    countText: { color: '#007BFF', fontSize: 10, fontWeight: 'bold' },
-    taskList: { paddingBottom: 80 },
-    taskCard: { backgroundColor: '#fff', borderRadius: 12, marginBottom: 12, overflow: 'hidden' },
-    taskContent: { padding: 16 },
-    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 5 },
-    badgeContainer: { backgroundColor: '#6200EE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
-    badgeText: { color: '#fff', fontSize: 9, fontWeight: 'bold' },
-    taskTitle: { fontSize: 18, fontWeight: '600', color: '#333', marginBottom: 8 },
-    tagRow: { flexDirection: 'row', alignItems: 'center' },
-    subjectTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
-    tagText: { fontSize: 11, fontWeight: 'bold' },
-    chapterSubtitle: { fontSize: 12, color: '#888', marginLeft: 8 },
-    emptyContainer: { alignItems: 'center', marginTop: 40 },
-    emptyTitle: { fontSize: 18, fontWeight: 'bold', color: '#666', marginTop: 10 },
-    emptySubtitle: { color: '#999', marginTop: 5 },
-    fab: { position: 'absolute', right: 20, bottom: 20, borderRadius: 28 },
-    modalContent: { backgroundColor: '#fff', margin: 20, padding: 25, borderRadius: 20 },
-    modalTitle: { fontSize: 22, fontWeight: 'bold', marginBottom: 5 },
-    modalSubtitle: { fontSize: 12, color: '#666', marginBottom: 20 },
-    input: { marginBottom: 20, backgroundColor: '#fff' },
-    label: { fontSize: 14, fontWeight: 'bold', color: '#555', marginBottom: 10 },
+    customHeader: {
+        paddingHorizontal: 15,
+        paddingBottom: 12,
+        borderBottomWidth: 1.5,
+        borderBottomColor: '#DCE5EE',
+    },
+    headerTopRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    backBtn: {
+        width: 42,
+        height: 42,
+        borderRadius: 14,
+        backgroundColor: 'rgba(255,255,255,0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    headerTitleContainer: {
+        alignItems: 'center',
+    },
+    welcomeText: {
+        fontSize: 10,
+        fontWeight: 'bold',
+        color: '#6E7A8A',
+        textTransform: 'uppercase',
+        letterSpacing: 1,
+    },
+    adminName: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        marginTop: -2,
+    },
+    roadmapHeading: { padding: 15, paddingBottom: 0 },
+    tipGradient: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 16,
+        borderWidth: 1,
+    },
+    tipText: { fontSize: 13, flex: 1, fontWeight: '500', lineHeight: 18 },
+    tasksSection: { flex: 1, paddingHorizontal: 15 },
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, paddingHorizontal: 5 },
+    sectionTitle: { fontSize: 16, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 1 },
+    countBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, marginLeft: 12, borderWidth: 1 },
+    countText: { color: '#FF7A00', fontSize: 11, fontWeight: '900' },
+    taskList: { paddingBottom: 100 },
+    taskCard: { borderRadius: 24, marginBottom: 15, flexDirection: 'row', overflow: 'hidden', borderWidth: 1 },
+    sequenceBadge: { width: 50, justifyContent: 'center', alignItems: 'center', borderRightWidth: 1 },
+    sequenceNumber: { fontSize: 20, fontWeight: 'bold', color: '#6E7A8A' },
+    taskContent: { flex: 1, padding: 16 },
+    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+    taskTitle: { fontSize: 16, fontWeight: 'bold', flex: 1 },
+    actionIcons: { flexDirection: 'row', marginTop: -5 },
+    tagRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+    subjectTag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+    tagText: { fontSize: 10, fontWeight: 'bold' },
+    chapterSubtitle: { fontSize: 11, marginLeft: 8 },
+    noteBox: { padding: 12, borderRadius: 12, marginTop: 12, borderLeftWidth: 3, borderLeftColor: '#6F42C1' },
+    noteText: { fontSize: 12, fontStyle: 'italic', lineHeight: 18 },
+    footerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTopWidth: 1 },
+    priorityBox: { flexDirection: 'row', alignItems: 'center' },
+    rankText: { fontSize: 10, fontWeight: 'bold' },
+    adoptionBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 12 },
+    adoptionText: { fontSize: 10, fontWeight: 'bold', letterSpacing: 0.5 },
+    emptyContainer: { alignItems: 'center', marginTop: 60, paddingHorizontal: 30 },
+    emptyTitle: { fontSize: 20, fontWeight: 'bold', marginTop: 15 },
+    emptySubtitle: { textAlign: 'center', marginTop: 8, lineHeight: 22, fontSize: 14 },
+    emptyBtn: { marginTop: 25, borderRadius: 15, paddingHorizontal: 20, backgroundColor: '#1A1C1E' },
+    fab: { position: 'absolute', right: 25, bottom: 25, borderRadius: 20, elevation: 4 },
+    modalContent: { margin: 20, padding: 30, borderRadius: 30 },
+    modalTitle: { fontSize: 22, fontWeight: 'bold' },
+    modalSubtitle: { fontSize: 13, marginBottom: 25, marginTop: 5 },
+    input: { marginBottom: 20, backgroundColor: 'transparent' },
+    label: { fontSize: 14, fontWeight: 'bold', marginBottom: 12 },
     chipScroll: { marginBottom: 25 },
-    chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f0f0f0', marginRight: 10 },
-    chipText: { fontSize: 13, color: '#555' },
-    modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
-    modalBtn: { marginLeft: 10 }
+    chip: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 15, marginRight: 12 },
+    chipText: { fontSize: 13, fontWeight: 'bold' },
+    modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 15 },
+    modalBtn: { marginLeft: 15, borderRadius: 12 },
 });
 
 export default AdminPlannerScreen;

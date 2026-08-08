@@ -6,7 +6,7 @@ import BrandHeader from '../components/BrandHeader';
 import { useGetAllChaptersQuery } from '../redux/apis/contentApi';
 import { getServerUrl } from '../utils/config';
 
-const ResourcesScreen = () => {
+const ResourcesScreen = ({ navigation }) => {
     const theme = useTheme();
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -14,10 +14,8 @@ const ResourcesScreen = () => {
     const { data, isLoading, isError, refetch } = useGetAllChaptersQuery(undefined, {
         refetchOnFocus: true,
         refetchOnMountOrArgChange: true,
-        pollingInterval: 0, // Optional: set to e.g. 30000 for auto-refresh every 30s
     });
 
-    // Pull-to-refresh state
     const [refreshing, setRefreshing] = useState(false);
 
     const onRefresh = async () => {
@@ -27,9 +25,6 @@ const ResourcesScreen = () => {
     };
 
     const filteredResources = useMemo(() => {
-        // Log data to console to see what the API is actually returning
-
-
         if (!data?.data?.chapters) return [];
 
         const allMaterials = data.data.chapters.flatMap(chapter =>
@@ -49,23 +44,27 @@ const ResourcesScreen = () => {
         let url = item.url;
         if (!url) return;
 
-        // 1. Resolve relative path (new uploads)
         if (url.startsWith('/')) {
             url = `${getServerUrl()}${url}`;
-        }
-        // 2. Fix legacy localhost URLs on Android (old uploads)
-        else if (url.includes('localhost') && Platform.OS === 'android') {
+        } else if (url.includes('localhost') && Platform.OS === 'android') {
             url = url.replace('localhost', '10.0.2.2');
         }
 
-        Linking.openURL(url).catch(err => console.error("Couldn't load page", err));
+        const encodedUrl = encodeURI(url);
+        const isPdf = item.type?.toLowerCase() === 'pdf' || encodedUrl.toLowerCase().endsWith('.pdf');
+
+        if (isPdf) {
+            navigation.navigate('StudyMaterialViewer', { url: encodedUrl, title: item.title });
+        } else {
+            Linking.openURL(encodedUrl).catch(err => { });
+        }
     };
 
     const FileIcon = ({ type, isLocked }) => {
         if (isLocked) {
             return (
-                <View style={[styles.iconBox, { backgroundColor: '#FFF9C4' }]}>
-                    <IconButton icon="lock" iconColor="#FFD700" size={24} />
+                <View style={[styles.iconBox, { backgroundColor: '#FFF8E1' }]}>
+                    <IconButton icon="crown" iconColor="#FFD700" size={24} />
                 </View>
             );
         }
@@ -73,15 +72,15 @@ const ResourcesScreen = () => {
         let colors, icon;
         switch (type?.toLowerCase()) {
             case 'pdf':
-                colors = ['#FF3B30', '#D32F2F'];
-                icon = 'file-pdf-box';
+                colors = ['#4A69BD', '#1e3799'];
+                icon = 'book-open-variant';
                 break;
             case 'video':
-                colors = ['#448AFF', '#2979FF'];
-                icon = 'play-circle';
+                colors = ['#38ada9', '#079992'];
+                icon = 'play-circle-outline';
                 break;
             default:
-                colors = ['#00BFA5', '#00796B'];
+                colors = ['#6a89cc', '#4a69bd'];
                 icon = 'link-variant';
         }
 
@@ -93,55 +92,53 @@ const ResourcesScreen = () => {
     };
 
     const renderItem = ({ item }) => (
-        <Card
-            style={[styles.card, item.isLocked && { opacity: 0.9, backgroundColor: theme.dark ? '#1A1A1A' : '#F9F9F9' }]}
-            onPress={() => {
-                if (item.isLocked) {
-                    navigation.navigate('Subscription');
-                } else {
-                    handleOpenLink(item);
-                }
-            }}
+        <Surface
+            style={[styles.card, item.isLocked && styles.lockedCard]}
             elevation={item.isLocked ? 1 : 2}
         >
-            <Card.Title
-                title={item.title}
-                titleStyle={{ fontSize: 16, fontWeight: 'bold', color: theme.colors.onSurface }}
-                subtitle={`${item.type?.toUpperCase() || 'FILE'} • ${item.chapterName}`}
-                subtitleStyle={{ fontSize: 11, color: theme.colors.onSurfaceVariant }}
-                left={(props) => <FileIcon type={item.type} isLocked={item.isLocked} />}
-                right={(props) => !item.isLocked ? (
-                    <IconButton {...props} icon="chevron-right" iconColor={theme.colors.onSurfaceVariant} />
+            <TouchableOpacity
+                onPress={() => item.isLocked ? navigation.navigate('Subscription') : handleOpenLink(item)}
+                style={styles.cardInternal}
+                activeOpacity={0.7}
+            >
+                <FileIcon type={item.type} isLocked={item.isLocked} />
+                <View style={styles.textColumn}>
+                    <Text style={[styles.resourceTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>{item.title}</Text>
+                    <Text style={styles.resourceSubtitle}>{`${item.type?.toUpperCase() || 'FILE'} • ${item.chapterName}`}</Text>
+                </View>
+                {!item.isLocked ? (
+                    <IconButton icon="chevron-right" iconColor="#ccc" size={20} />
                 ) : (
-                    <IconButton {...props} icon="crown" iconColor="#FFD700" />
+                    <Text style={styles.premiumLabel}>GO PRO</Text>
                 )}
-            />
-        </Card>
+            </TouchableOpacity>
+        </Surface>
     );
 
     if (isLoading && !refreshing) {
         return (
             <View style={styles.center}>
-                <ActivityIndicator size="large" color="#007BFF" />
+                <ActivityIndicator size="large" color="#4A69BD" />
             </View>
         );
     }
 
     return (
-        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <View style={[styles.container, { backgroundColor: '#F8FAFC' }]}>
             <BrandHeader
-                title="Resources Library"
-                subtitle={`${filteredResources.length} Documents`}
+                title="Resources Hub"
+                subtitle={`${filteredResources.length} Materials Available`}
+                colors={['#4A69BD', '#1e3799']}
             />
 
             <Searchbar
-                placeholder="Search resources..."
+                placeholder="Find a topic or file..."
                 onChangeText={setSearchQuery}
                 value={searchQuery}
-                style={[styles.searchBar, { backgroundColor: theme.colors.elevation.level2 }]}
-                inputStyle={{ color: theme.colors.onSurface }}
-                iconColor={theme.colors.onSurfaceVariant}
-                placeholderTextColor={theme.colors.onSurfaceVariant}
+                style={styles.searchBar}
+                inputStyle={{ fontSize: 15 }}
+                iconColor="#4A69BD"
+                placeholderTextColor="#94A3B8"
             />
 
             <FlatList
@@ -153,43 +150,79 @@ const ResourcesScreen = () => {
                     <RefreshControl
                         refreshing={refreshing}
                         onRefresh={onRefresh}
-                        colors={[theme.colors.primary]} // Android
-                        tintColor={theme.colors.primary} // iOS
-                        progressBackgroundColor={theme.colors.surface}
+                        colors={['#4A69BD']}
+                        tintColor="#4A69BD"
                     />
                 }
                 ListEmptyComponent={
                     <View style={styles.emptyContainer}>
-                        <IconButton icon="file-search-outline" size={80} iconColor={theme.colors.onSurfaceDisabled || '#ccc'} />
-                        <Text style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>
-                            {isError ? "Error loading resources. Pull to retry." : "No resources found."}
+                        <IconButton icon="file-search-outline" size={80} iconColor="#E2E8F0" />
+                        <Text style={styles.emptyText}>
+                            {isError ? "Error loading library. Pull to retry." : "Nothing matched your search."}
                         </Text>
                     </View>
                 }
+                showsVerticalScrollIndicator={false}
             />
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1 }, // Removed fixed bg
+    container: { flex: 1 },
     center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    header: { padding: 20, paddingTop: 50, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTitle: { color: '#fff', fontSize: 24, fontWeight: 'bold' },
-    headerSubtitle: { color: 'rgba(255,255,255,0.8)', fontSize: 14 },
     listContent: { padding: 20, paddingBottom: 100 },
-    card: { marginBottom: 15, borderRadius: 16, elevation: 3, overflow: 'hidden' },
+    card: { marginBottom: 15, borderRadius: 20, overflow: 'hidden', backgroundColor: '#fff' },
+    cardInternal: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 15,
+    },
     iconBox: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
+        width: 52,
+        height: 52,
+        borderRadius: 16,
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 10,
     },
-    searchBar: { margin: 20, marginBottom: 0, borderRadius: 10 },
-    emptyContainer: { alignItems: 'center', marginTop: 50 },
-    emptyText: { textAlign: 'center', fontSize: 16 } // Removed fixed color
+    textColumn: {
+        flex: 1,
+        marginLeft: 15,
+    },
+    resourceTitle: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        marginBottom: 2,
+    },
+    resourceSubtitle: {
+        fontSize: 12,
+        color: '#64748B',
+    },
+    searchBar: {
+        margin: 20,
+        marginBottom: 5,
+        borderRadius: 15,
+        backgroundColor: '#fff',
+        elevation: 2,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+    },
+    premiumLabel: {
+        fontSize: 11,
+        fontWeight: '900',
+        color: '#FFB300',
+        backgroundColor: '#FFF8E1',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+    },
+    lockedCard: {
+        opacity: 0.9,
+    },
+    emptyContainer: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40 },
+    emptyText: { textAlign: 'center', fontSize: 16, color: '#94A3B8', marginTop: 10, lineHeight: 22 }
 });
 
 export default ResourcesScreen;

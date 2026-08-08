@@ -14,10 +14,19 @@ const PdfViewerScreen = ({ route, navigation }) => {
     // const [hasError, setHasError] = useState(false); // No longer used for UI, internal viewer is fallback
     const [isSharing, setIsSharing] = useState(false);
 
-    // Use internal viewer hosted on the server as a fallback
     const serverUrl = getServerUrl();
-    const internalViewerUrl = `${serverUrl}/public/viewer.html?file=${encodeURIComponent(url)}`;
+    let resolvedUrl = url || '';
+    if (resolvedUrl && !resolvedUrl.startsWith('http') && !resolvedUrl.startsWith('data') && !resolvedUrl.startsWith('blob')) {
+        let cleanPath = resolvedUrl.replace(/\\/g, '/');
+        if (cleanPath.includes('uploads/')) {
+            cleanPath = 'uploads/' + cleanPath.split('uploads/').pop();
+        } else {
+            cleanPath = cleanPath.replace(/^\//, '');
+        }
+        resolvedUrl = serverUrl.endsWith('/') ? `${serverUrl}${cleanPath}` : `${serverUrl}/${cleanPath}`;
+    }
 
+    const internalViewerUrl = `${serverUrl}/public/viewer.html?file=${encodeURIComponent(resolvedUrl)}`;
     const source = { uri: internalViewerUrl };
 
     const handleOpenBrowser = () => {
@@ -65,9 +74,9 @@ const PdfViewerScreen = ({ route, navigation }) => {
         }
     };
 
-    // Automatically try to open with external app on mount
+    // Internal viewer loads by default; external app download can be triggered via button
     useEffect(() => {
-        handleOpenWithExternalApp();
+        setIsLoading(false);
     }, []);
 
     return (

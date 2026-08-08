@@ -12,7 +12,7 @@ const StudentTestsScreen = ({ navigation }) => {
     if (isLoading) return <ActivityIndicator style={{ flex: 1 }} size="large" color={theme.colors.primary} />;
 
     const tests = testsData?.data?.tests || [];
-    const mockTests = [1, 2, 3].map(modNum => tests.find(t => t.type === 'mock' && t.mockModule === modNum));
+    const mockTests = [1, 2, 3, 4, 5, 6].map(modNum => tests.find(t => t.type === 'mock' && t.mockModule === modNum));
     const regularTests = tests.filter(t => t.type !== 'mock');
 
     const renderMockModule = (item, index) => {

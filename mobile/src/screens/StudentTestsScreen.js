@@ -1,18 +1,36 @@
-import React from 'react';
-import { View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from 'react-native';
-import { Text, IconButton, Button, useTheme, Surface } from 'react-native-paper';
-import { useGetAllTestsQuery } from '../redux/apis/testApi';
+import React, { useState } from 'react';
+import { View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, RefreshControl, Dimensions, Platform } from 'react-native';
+import { Text, IconButton, useTheme, Surface, Badge } from 'react-native-paper';
+import Animated, { FadeInDown, FadeInRight, Layout, ZoomIn } from 'react-native-reanimated';
+import { useGetAllTestsQuery, useGetMyResultsQuery } from '../redux/apis/testApi';
 import { LinearGradient } from 'expo-linear-gradient';
 import BrandHeader from '../components/BrandHeader';
 
+const { width } = Dimensions.get('window');
+
 const StudentTestsScreen = ({ navigation }) => {
     const theme = useTheme();
-    const { data: testsData, isLoading } = useGetAllTestsQuery();
+    const C = theme.colors;
+    const { data: testsData, isLoading: testsLoading, refetch: refetchTests } = useGetAllTestsQuery();
+    const { data: resultsData, isLoading: resultsLoading, refetch: refetchResults } = useGetMyResultsQuery();
+    
+    const isLoading = testsLoading || resultsLoading;
 
-    if (isLoading) return <ActivityIndicator style={{ flex: 1 }} size="large" color={theme.colors.primary} />;
+    const [refreshing, setRefreshing] = useState(false);
+
+    const onRefresh = async () => {
+        setRefreshing(true);
+        await Promise.all([refetchTests(), refetchResults()]);
+        setRefreshing(false);
+    };
 
     const tests = testsData?.data?.tests || [];
-    const mockTests = [1, 2, 3].map(modNum => tests.find(t => t.type === 'mock' && t.mockModule === modNum));
+    const results = resultsData?.data?.results || [];
+    
+    // Helper to check if a test is solved
+    const isTestSolved = (testId) => results.some(r => r.test?._id === testId);
+
+    const mockTests = [1, 2, 3, 4, 5, 6].map(modNum => tests.find(t => t.type === 'mock' && t.mockModule === modNum));
     const regularTests = tests.filter(t => t.type !== 'mock');
 
     const renderMockModule = (item, index) => {
@@ -21,197 +39,200 @@ const StudentTestsScreen = ({ navigation }) => {
         const isLocked = item?.isLocked;
 
         return (
-            <Surface style={[styles.mockCard, { backgroundColor: theme.dark ? '#1E1E1E' : '#fff' }, isLocked && styles.lockedMockCard]} elevation={exists ? 4 : 1}>
-                <LinearGradient
-                    colors={exists ? (isLocked ? ['#9e9e9e', '#757575'] : ['#FF7A00', '#FF3B30']) : ['#e0e0e0', '#bdbdbd']}
-                    style={styles.mockBadge}
-                >
-                    <Text style={styles.mockBadgeText}>MODULE {modNum}</Text>
-                </LinearGradient>
-                <View style={styles.mockContent}>
-                    <View style={styles.mockTextRow}>
-                        <Text style={[styles.mockTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>
-                            {(exists && !isLocked) ? item.title : (isLocked ? "Premium Module" : "Unpublished Module")}
-                        </Text>
-                        {(exists && !isLocked) && (
-                            <View style={styles.liveIndicator}>
-                                <View style={styles.liveDot} />
-                                <Text style={styles.liveText}>LIVE</Text>
-                            </View>
-                        )}
-                        {isLocked && <IconButton icon="crown" iconColor="#FF7A00" size={18} style={{ margin: 0 }} />}
-                    </View>
-                    <Text style={[styles.mockSubtitle, { color: theme.colors.onSurfaceVariant }]}>
-                        {exists ? (isLocked ? "Upgrade to access full mock series" : `${item.duration}m • ${item.totalMarks} Marks • Mock Exam`) : "Available in the next update"}
-                    </Text>
-                    <TouchableOpacity
-                        disabled={!exists}
-                        onPress={() => {
-                            if (isLocked) {
-                                navigation.navigate('Subscription');
-                            } else {
-                                navigation.navigate('TestMode', { testId: item._id, testTitle: item.title, duration: item.duration });
-                            }
-                        }}
-                        style={[styles.mockBtn, { backgroundColor: exists ? (isLocked ? '#444' : theme.colors.primary) : '#eee' }]}
+            <Animated.View key={`mock-mod-${index}`} entering={FadeInRight.delay(index * 120).springify()}>
+                <Surface style={[styles.mockCard, isLocked && styles.lockedMockCard, { backgroundColor: theme.colors.surface }]} elevation={exists ? 4 : 0}>
+                    <LinearGradient
+                        colors={exists ? (isLocked ? ['#636E72', '#2D3436'] : ['#4A69BD', '#1e3799']) : (theme.dark ? ['#2D3436', '#1A1A1A'] : ['#F1F2F6', '#DFE4EA'])}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 0, y: 1 }}
+                        style={styles.mockVerticalBadge}
                     >
-                        <Text style={[styles.mockBtnText, { color: exists ? '#fff' : '#999' }]}>
-                            {exists ? (isLocked ? "Unlock Now" : "Start Assessment") : "Locked"}
+                        <Text style={styles.mockBadgeText}>MOD {modNum}</Text>
+                    </LinearGradient>
+
+                    <View style={styles.mockContent}>
+                        <View style={styles.mockHeaderRow}>
+                            <Text style={[styles.mockTitle, { color: exists ? C.textPrimary : C.textMuted }]} numberOfLines={1}>
+                                {exists ? (isLocked ? "Premium Access" : item.title) : "Coming Soon"}
+                            </Text>
+                            {exists && isTestSolved(item._id) && (
+                                <View style={styles.solvedBadge}>
+                                    <IconButton icon="check-decagram" iconColor="#10B981" size={16} style={{ margin: 0 }} />
+                                    <Text style={styles.solvedBadgeText}>SOLVED</Text>
+                                </View>
+                            )}
+                        </View>
+
+                        <Text style={[styles.mockMeta, { color: exists ? theme.colors.onSurfaceVariant : (theme.dark ? '#666' : '#95A5A6') }]}>
+                            {exists ? `${item.duration} Mins • ${item.totalMarks} Marks` : "Stay tuned for updates"}
                         </Text>
-                        {(exists && !isLocked) ? <IconButton icon="chevron-right" iconColor="#fff" size={16} style={{ margin: 0 }} /> : (isLocked ? <IconButton icon="lock" iconColor="#fff" size={16} style={{ margin: 0 }} /> : null)}
-                    </TouchableOpacity>
-                </View>
-            </Surface>
+
+                        <TouchableOpacity
+                            disabled={!exists || (exists && !isLocked && isTestSolved(item._id))}
+                            onPress={() => {
+                                if (isLocked) {
+                                    navigation.navigate('Subscription');
+                                } else if (modNum === 6) {
+                                    navigation.navigate('TestHierarchy', { modNum });
+                                } else {
+                                    navigation.navigate('TestInstructions', { testId: item._id, testTitle: item.title, duration: item.duration });
+                                }
+                            }}
+                            style={[
+                                styles.mockActionBtn, 
+                                { backgroundColor: exists ? (isLocked ? '#F39C12' : (isTestSolved(item?._id) ? 'rgba(16,185,129,0.1)' : C.primary)) : (theme.dark ? '#1A1A1A' : '#CED6E0'), opacity: exists ? 1 : 0.6 },
+                                exists && isTestSolved(item?._id) && { borderWidth: 1.5, borderColor: '#10B981', elevation: 0 }
+                            ]}
+                        >
+                            <Text style={[styles.mockActionText, { color: exists ? (isTestSolved(item?._id) ? '#10B981' : '#fff') : C.onSurfaceDisabled }]}>
+                                {exists ? (isLocked ? "Unlock Module" : (isTestSolved(item._id) ? "Activity Logged" : "Take Challenge")) : "Reserved"}
+                            </Text>
+                            {exists && !isTestSolved(item?._id) && <IconButton icon={isLocked ? "crown" : "arrow-right"} iconColor="#fff" size={16} style={{ margin: 0 }} />}
+                            {exists && isTestSolved(item?._id) && <IconButton icon="check-circle" iconColor="#10B981" size={16} style={{ margin: 0 }} />}
+                        </TouchableOpacity>
+                    </View>
+                </Surface>
+            </Animated.View>
         );
     };
 
-    const renderItem = ({ item }) => {
+    const renderPracticeItem = ({ item, index }) => {
         const isLocked = item.isLocked;
         return (
-            <TouchableOpacity
-                activeOpacity={0.9}
-                onPress={() => {
-                    if (isLocked) {
-                        navigation.navigate('Subscription');
-                    } else {
-                        navigation.navigate('TestMode', { testId: item._id, testTitle: item.title, duration: item.duration });
-                    }
-                }}
-            >
-                <Surface style={[styles.card, { backgroundColor: theme.dark ? '#1E1E1E' : '#fff' }, isLocked && styles.lockedItem]} elevation={3}>
-                    {isLocked && (
-                        <View style={styles.lockOverlay}>
-                            <IconButton icon="lock" iconColor="#fff" size={30} />
-                        </View>
-                    )}
-                    <View style={styles.cardAccent} />
-                    <View style={styles.cardHeader}>
-                        <View style={[styles.iconContainer, { backgroundColor: theme.colors.primary + '15' }]}>
-                            <IconButton icon={isLocked ? "crown" : "book-education-outline"} iconColor={isLocked ? "#FF7A00" : theme.colors.primary} size={26} />
-                        </View>
-                        <View style={{ flex: 1, marginLeft: 15 }}>
-                            <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>{item.title}</Text>
-                            <View style={styles.tagRow}>
-                                <View style={[styles.typeTag, { backgroundColor: theme.colors.secondaryContainer }]}>
-                                    <Text style={[styles.typeTagText, { color: theme.colors.onSecondaryContainer }]}>{item.type.toUpperCase()}</Text>
+            <Animated.View entering={FadeInDown.delay(index * 80).springify()}>
+                <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => isLocked ? navigation.navigate('Subscription') : navigation.navigate('TestInstructions', { testId: item._id, testTitle: item.title, duration: item.duration })}
+                >
+                    <Surface style={[styles.practiceCard, { backgroundColor: C.card }, isLocked && styles.dimmed]} elevation={2}>
+                        <View style={styles.cardInfo}>
+                            <LinearGradient
+                                colors={isLocked ? (theme.dark ? ['#334155', '#1e293b'] : ['#F1F2F6', '#DFE4EA']) : (theme.dark ? ['#1e3a8a', '#1e40af'] : ['#E3F2FD', '#BBDEFB'])}
+                                style={styles.iconSquare}
+                            >
+                                <IconButton icon={isLocked ? "lock" : "notebook-outline"} iconColor={isLocked ? (theme.dark ? "#94A3B8" : "#95A5A6") : (theme.dark ? "#bfdbfe" : "#4A69BD")} size={24} />
+                            </LinearGradient>
+                            <View style={{ flex: 1, marginLeft: 15 }}>
+                                <Text style={[styles.practiceTitle, { color: C.textPrimary }]}>{item.title}</Text>
+                                <View style={styles.tagRow}>
+                                    <View style={[styles.typePill, { backgroundColor: theme.colors.secondaryContainer }]}>
+                                        <Text style={[styles.typePillText, { color: theme.colors.onSecondaryContainer }]}>{item.type.toUpperCase()}</Text>
+                                    </View>
+                                    <Text style={[styles.timeText, { color: theme.colors.onSurfaceVariant }]}>{item.duration}m duration</Text>
                                 </View>
-                                <Text style={[styles.timeInfo, { color: theme.colors.onSurfaceVariant }]}>• {item.duration} Minutes</Text>
                             </View>
+                            {isTestSolved(item._id) ? (
+                                <View style={styles.practiceSolvedIcon}>
+                                    <IconButton icon="check-circle" iconColor="#10B981" size={28} />
+                                    <Text style={styles.solvedTextTiny}>SOLVED</Text>
+                                </View>
+                            ) : (
+                                <IconButton icon="play-circle" iconColor={isLocked ? theme.colors.outline : "#4A69BD"} size={32} />
+                            )}
                         </View>
-                    </View>
-
-                    <View style={styles.cardFooter}>
-                        <View style={styles.statBox}>
-                            <IconButton icon="star-outline" size={16} iconColor={theme.colors.primary} style={{ margin: 0 }} />
-                            <Text style={[styles.statText, { color: theme.colors.onSurface }]}>{item.totalMarks} Marks</Text>
-                        </View>
-                        <View style={styles.actionPrompt}>
-                            <Text style={{ color: isLocked ? "#FF7A00" : theme.colors.primary, fontWeight: 'bold', fontSize: 13 }}>{isLocked ? "UPGRADE" : "Practice Now"}</Text>
-                            <IconButton icon={isLocked ? "chevron-right" : "arrow-right"} size={18} iconColor={isLocked ? "#FF7A00" : theme.colors.primary} />
-                        </View>
-                    </View>
-                </Surface>
-            </TouchableOpacity>
+                    </Surface>
+                </TouchableOpacity>
+            </Animated.View>
         );
     };
 
     return (
-        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-            <BrandHeader
-                title="Examination Center"
-                subtitle="Assessment Hub"
-            />
+        <View style={[styles.container, { backgroundColor: C.background }]}>
+            <BrandHeader title="Exam Arena" subtitle="Mastery Assessments" />
 
-            <FlatList
-                data={regularTests}
-                keyExtractor={(item) => item._id}
-                contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 100 }}
-                ListHeaderComponent={
-                    <View style={styles.mainContent}>
-                        <View style={styles.sectionHeader}>
-                            <View style={styles.sectionLine} />
-                            <Text style={[styles.sectionHeading, { color: theme.colors.onSurface }]}>Mock Test Modules</Text>
-                        </View>
-
-                        <View style={styles.mockList}>
-                            {mockTests.map((item, index) => (
-                                <View key={index}>
-                                    {renderMockModule(item, index)}
+            {isLoading && !refreshing ? (
+                <View style={styles.center}><ActivityIndicator size="large" color="#4A69BD" /></View>
+            ) : (
+                <FlatList
+                    data={regularTests}
+                    keyExtractor={(item) => item._id}
+                    contentContainerStyle={styles.listContainer}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[C.primary]} tintColor={C.primary} />}
+                    ListHeaderComponent={
+                        <View style={styles.headerSection}>
+                            <Animated.View entering={FadeInDown.duration(800)} style={styles.sectionHeader}>
+                                <View style={styles.accentLine} />
+                                <View>
+                                    <Text style={[styles.headerLabel, { color: C.textPrimary }]}>Curated Mock Modules</Text>
+                                    <Text style={[styles.headerSub, { color: C.textSecondary }]}>Recommended for high scores</Text>
                                 </View>
-                            ))}
-                        </View>
+                            </Animated.View>
 
-                        {regularTests.length > 0 && (
-                            <View style={[styles.sectionHeader, { marginTop: 25 }]}>
-                                <View style={styles.sectionLine} />
-                                <Text style={[styles.sectionHeading, { color: theme.colors.onSurface }]}>Available Practices</Text>
+                            <View style={styles.mockScrollArea}>
+                                {mockTests.map((item, index) => renderMockModule(item, index))}
                             </View>
-                        )}
-                    </View>
-                }
-                renderItem={renderItem}
-                ListEmptyComponent={
-                    regularTests.length === 0 ? (
-                        <View style={styles.emptyContainer}>
-                            <IconButton icon="clipboard-text-off-outline" size={60} iconColor={theme.colors.outline} />
-                            <Text style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>No practice tests available yet.</Text>
+
+                            {regularTests.length > 0 && (
+                                <Animated.View entering={FadeInDown.delay(200)} style={styles.sectionHeader}>
+                                    <View style={styles.accentLine} />
+                                    <View>
+                                        <Text style={[styles.headerLabel, { color: C.textPrimary }]}>Practice Quizzes</Text>
+                                        <Text style={[styles.headerSub, { color: C.textSecondary }]}>Browse all topic tests</Text>
+                                    </View>
+                                </Animated.View>
+                            )}
                         </View>
-                    ) : null
-                }
-                showsVerticalScrollIndicator={false}
-            />
+                    }
+                    renderItem={renderPracticeItem}
+                    showsVerticalScrollIndicator={false}
+                />
+            )}
         </View>
     );
 };
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    topHeader: { elevation: 8, zIndex: 10 },
-    headerGradient: { paddingTop: 60, paddingBottom: 30, paddingHorizontal: 25, borderBottomLeftRadius: 35, borderBottomRightRadius: 35 },
-    headerContent: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    headerTitle: { color: '#fff', fontSize: 26, fontWeight: 'bold' },
-    headerSubtitle: { color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 4 },
+    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    listContainer: { padding: 20, paddingBottom: 100 },
+    headerSection: { marginBottom: 15 },
 
-    mainContent: { marginBottom: 15 },
-    sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15, paddingLeft: 5 },
-    sectionLine: { width: 4, height: 18, backgroundColor: '#FF3B30', borderRadius: 2, marginRight: 10 },
-    sectionHeading: { fontSize: 18, fontWeight: 'bold' },
+    // Section Headers
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
+    accentLine: { width: 5, height: 35, borderRadius: 3, backgroundColor: '#4A69BD', marginRight: 15 },
+    headerLabel: { fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
+    headerSub: { fontSize: 12, fontWeight: '600' },
 
-    mockList: { gap: 15 },
-    mockCard: { borderRadius: 22, overflow: 'hidden', flexDirection: 'row', height: 130 },
-    mockBadge: { width: 45, justifyContent: 'center', alignItems: 'center' },
-    mockBadgeText: { color: '#fff', fontWeight: 'bold', fontSize: 10, transform: [{ rotate: '-90deg' }], width: 100, textAlign: 'center', letterSpacing: 1 },
-    mockContent: { flex: 1, padding: 15, paddingLeft: 20, justifyContent: 'center' },
-    mockTextRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    mockTitle: { fontSize: 18, fontWeight: 'bold', flex: 1 },
-    liveIndicator: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FF3B3015', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-    liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FF3B30', marginRight: 4 },
-    liveText: { color: '#FF3B30', fontSize: 8, fontWeight: 'bold' },
-    mockSubtitle: { fontSize: 11, marginTop: 4, letterSpacing: 0.2 },
-    mockBtn: { marginTop: 12, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center' },
-    mockBtnText: { fontSize: 13, fontWeight: 'bold' },
-    lockedMockCard: { opacity: 0.8 },
-    lockedItem: { opacity: 0.6 },
-    lockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.1)', zIndex: 5, justifyContent: 'center', alignItems: 'center' },
+    // Mock Module Cards
+    mockScrollArea: { gap: 18 },
+    mockCard: { borderRadius: 28, overflow: 'hidden', flexDirection: 'row', height: 160 },
+    mockVerticalBadge: { width: 48, justifyContent: 'center', alignItems: 'center' },
+    mockBadgeText: { color: '#fff', fontWeight: '900', fontSize: 11, transform: [{ rotate: '-90deg' }], width: 100, textAlign: 'center', letterSpacing: 3 },
+    mockContent: { flex: 1, padding: 20, justifyContent: 'center' },
+    mockHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    mockTitle: { fontSize: 19, fontWeight: '800', flex: 1, letterSpacing: -0.3 },
 
-    card: { marginBottom: 15, borderRadius: 22, overflow: 'hidden' },
-    cardAccent: { height: 4, width: '100%', backgroundColor: '#FF3B3010' },
-    cardHeader: { flexDirection: 'row', alignItems: 'center', padding: 15, paddingBottom: 5 },
-    iconContainer: { width: 50, height: 50, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-    cardTitle: { fontSize: 17, fontWeight: 'bold' },
-    tagRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
-    typeTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
-    typeTagText: { fontSize: 9, fontWeight: 'bold' },
-    timeInfo: { fontSize: 11, marginLeft: 8 },
 
-    cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 15, borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 10 },
-    statBox: { flexDirection: 'row', alignItems: 'center' },
-    statText: { fontSize: 12, fontWeight: '600', marginLeft: -4 },
-    actionPrompt: { flexDirection: 'row', alignItems: 'center' },
 
-    emptyContainer: { alignItems: 'center', marginTop: 60, opacity: 0.6 },
-    emptyText: { marginTop: 10, fontSize: 15 },
+    mockMeta: { fontSize: 13, color: '#95A5A6', marginTop: 5, fontWeight: '500' },
+    mockActionBtn: {
+        marginTop: 18,
+        borderRadius: 15,
+        paddingLeft: 18,
+        paddingRight: 8,
+        height: 44,
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        elevation: 2
+    },
+    mockActionText: { color: '#fff', fontSize: 14, fontWeight: '800' },
+
+    // Practice Item Cards
+    practiceCard: { borderRadius: 24, padding: 18, marginBottom: 15 },
+    cardInfo: { flexDirection: 'row', alignItems: 'center' },
+    iconSquare: { width: 52, height: 52, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
+    practiceTitle: { fontSize: 17, fontWeight: '800', flex: 1 },
+    tagRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+    typePill: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
+    typePillText: { fontWeight: '800', fontSize: 10 },
+    timeText: { fontSize: 12, marginLeft: 10, fontWeight: '600' },
+
+    dimmed: { opacity: 0.75 },
+    solvedBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(16, 185, 129, 0.1)', paddingRight: 8, borderRadius: 8 },
+    solvedBadgeText: { color: '#10B981', fontSize: 10, fontWeight: '900' },
+    practiceSolvedIcon: { alignItems: 'center', justifyContent: 'center' },
+    solvedTextTiny: { fontSize: 8, color: '#10B981', fontWeight: '900', marginTop: -12 },
 });
 
 export default StudentTestsScreen;
-

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, Image } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, Image, Alert, ScrollView } from 'react-native';
 import { TextInput, Button, Text, HelperText, useTheme } from 'react-native-paper';
 import { useDispatch } from 'react-redux';
 import { useLoginMutation } from '../redux/apis/authApi';
+import { useUpdateFcmTokenMutation, useTriggerStreakReminderMutation } from '../redux/apis/userApi';
 import { setCredentials } from '../redux/slices/authSlice';
+import { setupNotifications } from '../utils/notificationHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 
@@ -16,6 +18,8 @@ const LoginScreen = ({ navigation }) => {
     const [showPassword, setShowPassword] = useState(false);
 
     const [login, { isLoading, isError, error }] = useLoginMutation();
+    const [updateFcmToken] = useUpdateFcmTokenMutation();
+    const [triggerStreakReminder] = useTriggerStreakReminderMutation();
     const dispatch = useDispatch();
 
     // Helper to ensure strict boolean passing to Native
@@ -23,116 +27,134 @@ const LoginScreen = ({ navigation }) => {
 
     const handleLogin = async () => {
         try {
-            const result = await login({ email, password }).unwrap();
+            const payload = { email, password };
+            const result = await login(payload).unwrap();
             const user = result.data.user;
             const token = result.token;
             dispatch(setCredentials({ user, token }));
-            const userRole = user.role;
-
-            // Ensure this logic matches your backend output
-            // Ensure this logic matches your backend output
-            if (userRole === 'admin' || user.email === 'admin@gmail.com') {
-                navigation.replace('AdminDashboard');
-            } else {
-                navigation.replace('MainTabs');
+            
+            try {
+                const fcmToken = await setupNotifications();
+                if (fcmToken) {
+                    await updateFcmToken({ fcmToken }).unwrap();
+                    await triggerStreakReminder().unwrap();
+                }
+            } catch (notifErr) {
+                console.log('Notification sync failed:', notifErr);
             }
         } catch (err) {
-            console.log("Login Error", err);
+            console.log('Login Error Caught:', err);
+            const errorMsg = err?.data?.message || 'Wrong ID or Password. Please try again.';
+            
+            if (Platform.OS === 'android') {
+                const { ToastAndroid } = require('react-native');
+                ToastAndroid.show(errorMsg, ToastAndroid.LONG);
+            } else {
+                Alert.alert('Login Failed', errorMsg);
+            }
         }
     };
 
-    // Dark Mode Gradient vs Light Mode
     const gradientColors = theme.dark
-        ? ['#19692C', '#004085']
-        : ['#28A745', '#3565C1']; // Green -> Blue (Daily Challenges theme)
+        ? ['#19622a', '#002f5c'] // Darker green/blue
+        : ['#28A745', '#3565C1'];
 
     return (
         <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.container}
         >
-            <StatusBar style={theme.dark ? "light" : "light"} />
+            <StatusBar style="light" />
             <LinearGradient
                 colors={gradientColors}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.background}
             >
-                <View style={styles.logoContainer}>
-                    <View style={styles.logoCircle}>
-                        <Image
-                            source={require('../../assets/Screenshot 2025-12-01 135332.png')}
-                            style={styles.logoImage}
-                            resizeMode="contain"
-                        />
-                    </View>
-                    <Text style={[styles.appTitleText, { color: theme.dark ? theme.colors.primary : '#fff' }]}>Enamal</Text>
-                    <Text style={[styles.tagline, { color: theme.dark ? theme.colors.secondary : 'rgba(255,255,255,0.8)' }]}>Smart Learning for Everyone</Text>
-                </View>
-
-                <View style={[styles.card, { backgroundColor: theme.colors.surface }]}>
-                    <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]}>Welcome Back</Text>
-                    <Text style={[styles.cardSubtitle, { color: theme.colors.onSurfaceVariant }]}>Sign in to continue learning</Text>
-
-                    <View style={styles.inputContainer}>
-                        <TextInput
-                            label="Email Address"
-                            value={email}
-                            onChangeText={setEmail}
-                            mode="outlined"
-                            style={[styles.input, { backgroundColor: theme.colors.background }]}
-                            activeOutlineColor={theme.colors.primary}
-                            textColor={theme.colors.onSurface}
-                            left={<TextInput.Icon icon="email" color={theme.colors.onSurfaceVariant} />}
-                            autoCapitalize="none"
-                            keyboardType="email-address"
-                        />
-
-                        <TextInput
-                            label="Password"
-                            value={password}
-                            onChangeText={setPassword}
-                            mode="outlined"
-                            style={[styles.input, { backgroundColor: theme.colors.background }]}
-                            activeOutlineColor={theme.colors.primary}
-
-                            textColor={theme.colors.onSurface}
-                            secureTextEntry={!showPassword}
-                            left={<TextInput.Icon icon="lock" color={theme.colors.onSurfaceVariant} />}
-                            right={
-                                <TextInput.Icon
-                                    icon={showPassword ? "eye-off" : "eye"}
-                                    color={theme.colors.onSurfaceVariant}
-                                    onPress={() => setShowPassword(!showPassword)}
-                                />
-                            }
-                        />
+                <ScrollView 
+                    style={{ flex: 1 }}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="always"
+                >
+                    <View style={styles.logoContainer}>
+                        <View style={styles.logoCircle}>
+                            <Image
+                                source={require('../../assets/logo.png')}
+                                style={styles.logoImage}
+                                resizeMode="contain"
+                            />
+                        </View>
+                        <Text style={[styles.appTitleText, { color: '#fff' }]}>Enamel</Text>
+                        <Text style={[styles.tagline, { color: 'rgba(255,255,255,0.8)' }]}>Smart Learning for Everyone</Text>
                     </View>
 
-                    {isError && (
-                        <HelperText type="error" visible={safeBool(isError)} style={styles.errorText}>
-                            {error?.data?.message || 'Invalid credentials. Please try again.'}
-                        </HelperText>
-                    )}
+                    <View style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+                        <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]}>Welcome Back</Text>
+                        <Text style={[styles.cardSubtitle, { color: theme.colors.onSurfaceVariant }]}>Sign in to continue learning</Text>
 
-                    <Button
-                        mode="contained"
-                        onPress={handleLogin}
-                        style={[styles.loginButton, { backgroundColor: theme.colors.primary }]}
-                        contentStyle={styles.loginButtonContent}
-                        labelStyle={[styles.loginButtonLabel, { color: theme.colors.onPrimary }]}
-                        loading={safeBool(isLoading)}
-                        disabled={safeBool(isLoading)}
-                    >
-                        Sign In
-                    </Button>
+                        <View style={styles.inputContainer}>
+                            <TextInput
+                                label="Email Address"
+                                value={email}
+                                onChangeText={setEmail}
+                                mode="outlined"
+                                style={[styles.input, { backgroundColor: theme.colors.background }]}
+                                activeOutlineColor={theme.colors.primary}
+                                textColor={theme.colors.onSurface}
+                                left={<TextInput.Icon icon="email" color={theme.colors.onSurfaceVariant} />}
+                                autoCapitalize="none"
+                                keyboardType="email-address"
+                            />
 
-                    <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-                        <Text style={[styles.registerLink, { color: theme.colors.onSurfaceVariant }]}>
-                            Don't have an account? <Text style={[styles.registerLinkBold, { color: theme.colors.primary }]}>Sign Up</Text>
-                        </Text>
-                    </TouchableOpacity>
-                </View>
+                            <TextInput
+                                label="Password"
+                                value={password}
+                                onChangeText={setPassword}
+                                mode="outlined"
+                                style={[styles.input, { backgroundColor: theme.colors.background }]}
+                                activeOutlineColor={theme.colors.primary}
+                                textColor={theme.colors.onSurface}
+                                secureTextEntry={!showPassword}
+                                left={<TextInput.Icon icon="lock" color={theme.colors.onSurfaceVariant} />}
+                                right={
+                                    <TextInput.Icon
+                                        icon={showPassword ? "eye-off" : "eye"}
+                                        color={theme.colors.onSurfaceVariant}
+                                        onPress={() => setShowPassword(!showPassword)}
+                                    />
+                                }
+                            />
+                        </View>
+
+                        <TouchableOpacity 
+                            onPress={() => navigation.navigate('ForgotPassword')}
+                            style={{ alignSelf: 'flex-end', marginBottom: 20, marginTop: -5 }}
+                        >
+                            <Text style={{ color: theme.colors.primary, fontWeight: '700', fontSize: 13 }}>
+                                Forgot Password?
+                            </Text>
+                        </TouchableOpacity>
+
+                        <Button
+                            mode="contained"
+                            onPress={handleLogin}
+                            style={[styles.loginButton, { backgroundColor: theme.colors.primary }]}
+                            contentStyle={styles.loginButtonContent}
+                            labelStyle={[styles.loginButtonLabel, { color: '#fff' }]}
+                            loading={safeBool(isLoading)}
+                            disabled={safeBool(isLoading)}
+                        >
+                            Sign In
+                        </Button>
+
+                        <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+                            <Text style={[styles.registerLink, { color: theme.colors.onSurfaceVariant }]}>
+                                Don't have an account? <Text style={[styles.registerLinkBold, { color: theme.colors.primary }]}>Sign Up</Text>
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </ScrollView>
             </LinearGradient>
         </KeyboardAvoidingView>
     );
@@ -140,7 +162,8 @@ const LoginScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    background: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+    background: { flex: 1 },
+    scrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
     logoContainer: { alignItems: 'center', marginBottom: 25 },
     logoCircle: {
         width: 100, height: 100,

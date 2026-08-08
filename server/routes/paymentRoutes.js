@@ -7,6 +7,6 @@ const router = express.Router();
 router.use(authController.protect);
 
 router.post('/create-order', paymentController.createOrder);
-router.post('/verify-payment', paymentController.verifyPayment);
+router.post(['/verify', '/verify-payment'], paymentController.verifyPayment);
 
 module.exports = router;

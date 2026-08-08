@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
+    <title>Document Viewer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #323639;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: #ffffff;
+            overflow: hidden;
+        }
+
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Top Toolbar */
+        #toolbar {
+            height: 48px;
+            background-color: #2a2d30;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tool-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            outline: none;
+            transition: background 0.2s;
+        }
+
+        .tool-btn:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        .page-info {
+            font-size: 13px;
+            color: #e0e0e0;
+            font-weight: 500;
+        }
+
+        /* Scrollable Canvas View */
+        #viewer-scroll-container {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: auto;
+            padding: 16px 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .pdf-page-container {
+            position: relative;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+            background-color: #ffffff;
+            border-radius: 2px;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+        }
+
+        /* Status & Error Messages */
+        .status-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            padding: 24px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error-title {
+            color: #ff5252;
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .open-btn {
+            display: inline-block;
+            margin-top: 16px;
+            padding: 10px 20px;
+            background: #007bff;
+            color: #fff;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        <!-- Toolbar -->
+        <div id="toolbar" style="display: none;">
+            <div class="toolbar-group">
+                <span class="page-info" id="page-count-info">Loading...</span>
+            </div>
+            <div class="toolbar-group">
+                <button class="tool-btn" id="zoom-out-btn">−</button>
+                <span class="page-info" id="zoom-percent">100%</span>
+                <button class="tool-btn" id="zoom-in-btn">+</button>
+            </div>
+        </div>
+
+        <!-- Document Viewport -->
+        <div id="viewer-scroll-container">
+            <div class="status-box" id="loading-box">
+                <div class="spinner"></div>
+                <div>Loading PDF document...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            let fileUrl = urlParams.get('file');
+
+            const scrollContainer = document.getElementById('viewer-scroll-container');
+            const loadingBox = document.getElementById('loading-box');
+            const toolbar = document.getElementById('toolbar');
+            const pageCountInfo = document.getElementById('page-count-info');
+            const zoomOutBtn = document.getElementById('zoom-out-btn');
+            const zoomInBtn = document.getElementById('zoom-in-btn');
+            const zoomPercentLabel = document.getElementById('zoom-percent');
+
+            if (!fileUrl) {
+                scrollContainer.innerHTML = `
+                    <div class="status-box">
+                        <div class="error-title">No Document Specified</div>
+                    </div>
+                `;
+                return;
+            }
+
+            fileUrl = decodeURIComponent(fileUrl);
+
+            let pdfDoc = null;
+            let currentScale = 1.0;
+            let isRendering = false;
+
+            // Configure PDF.js Worker
+            if (typeof pdfjsLib !== 'undefined') {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+
+            function showError(message) {
+                scrollContainer.innerHTML = `
+                    <div class="status-box">
+                        <div class="error-title">Unable to preview document</div>
+                        <p style="color: #bbb; font-size: 14px; max-width: 320px;">${message || ''}</p>
+                        <a href="${fileUrl}" target="_blank" class="open-btn">Download / Open File</a>
+                    </div>
+                `;
+                toolbar.style.display = 'none';
+            }
+
+            async function renderAllPages() {
+                if (!pdfDoc) return;
+                isRendering = true;
+                scrollContainer.innerHTML = ''; // Clear container
+
+                const numPages = pdfDoc.numPages;
+                pageCountInfo.textContent = `${numPages} Page${numPages > 1 ? 's' : ''}`;
+                zoomPercentLabel.textContent = `${Math.round(currentScale * 100)}%`;
+
+                // Determine base viewport scale based on container width
+                const containerWidth = scrollContainer.clientWidth - 32;
+
+                for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+                    try {
+                        const page = await pdfDoc.getPage(pageNum);
+                        const initialViewport = page.getViewport({ scale: 1.0 });
+
+                        // Fit to width by default if mobile view
+                        let calcScale = currentScale;
+                        if (containerWidth > 0 && initialViewport.width > containerWidth) {
+                            calcScale = (containerWidth / initialViewport.width) * currentScale;
+                        }
+
+                        const viewport = page.getViewport({ scale: calcScale });
+                        const pixelRatio = window.devicePixelRatio || 1;
+
+                        const pageWrapper = document.createElement('div');
+                        pageWrapper.className = 'pdf-page-container';
+                        pageWrapper.id = `page-${pageNum}`;
+
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+
+                        canvas.width = viewport.width * pixelRatio;
+                        canvas.height = viewport.height * pixelRatio;
+                        canvas.style.width = `${viewport.width}px`;
+                        canvas.style.height = `${viewport.height}px`;
+
+                        pageWrapper.appendChild(canvas);
+                        scrollContainer.appendChild(pageWrapper);
+
+                        const renderContext = {
+                            canvasContext: ctx,
+                            transform: pixelRatio !== 1 ? [pixelRatio, 0, 0, pixelRatio, 0, 0] : null,
+                            viewport: viewport
+                        };
+
+                        await page.render(renderContext).promise;
+                    } catch (err) {
+                        console.error(`Error rendering page ${pageNum}:`, err);
+                    }
+                }
+
+                toolbar.style.display = 'flex';
+                isRendering = false;
+            }
+
+            async function loadDocument() {
+                try {
+                    if (typeof pdfjsLib === 'undefined') {
+                        throw new Error('PDF viewer library failed to load');
+                    }
+
+                    const loadingTask = pdfjsLib.getDocument({
+                        url: fileUrl,
+                        cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+                        cMapPacked: true,
+                    });
+
+                    pdfDoc = await loadingTask.promise;
+                    await renderAllPages();
+                } catch (error) {
+                    console.error('PDF.js loading error:', error);
+                    // Fallback to iframe attempt if PDF.js fails
+                    tryIframeFallback();
+                }
+            }
+
+            function tryIframeFallback() {
+                scrollContainer.innerHTML = '';
+                const iframe = document.createElement('iframe');
+                iframe.src = fileUrl;
+                iframe.style.width = '100%';
+                iframe.style.height = '100%';
+                iframe.style.border = 'none';
+
+                iframe.onerror = function() {
+                    showError('Failed to display PDF directly.');
+                };
+
+                scrollContainer.appendChild(iframe);
+            }
+
+            // Zoom Handlers
+            zoomInBtn.addEventListener('click', () => {
+                if (isRendering || currentScale >= 2.5) return;
+                currentScale += 0.25;
+                renderAllPages();
+            });
+
+            zoomOutBtn.addEventListener('click', () => {
+                if (isRendering || currentScale <= 0.5) return;
+                currentScale -= 0.25;
+                renderAllPages();
+            });
+
+            // Initial load
+            loadDocument();
+        })();
+    </script>
+</body>
+</html>

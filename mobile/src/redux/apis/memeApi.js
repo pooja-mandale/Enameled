@@ -29,11 +29,15 @@ export const memeApi = createApi({
                 if (arg.page === 1) {
                     return newItems;
                 }
+
+                const existingIds = new Set(currentCache.data.memes.map(m => m.id));
+                const uniqueNewMemes = newItems.data.memes.filter(m => !existingIds.has(m.id));
+
                 return {
                     ...newItems,
                     data: {
                         ...newItems.data,
-                        memes: [...currentCache.data.memes, ...newItems.data.memes]
+                        memes: [...currentCache.data.memes, ...uniqueNewMemes]
                     }
                 };
             },
@@ -49,9 +53,32 @@ export const memeApi = createApi({
                 url: `/memes/${memeId}/like`,
                 method: 'POST',
             }),
+            invalidatesTags: ['Memes'],
+        }),
+        markMemeAsSeen: builder.mutation({
+            query: (memeId) => ({
+                url: `/memes/${memeId}/seen`,
+                method: 'POST',
+            }),
         }),
         getFavorites: builder.query({
             query: () => '/memes/favorites',
+        }),
+        createMeme: builder.mutation({
+            query: (formData) => ({
+                url: '/memes/admin',
+                method: 'POST',
+                body: formData,
+                // FormData headers are automatically handled
+            }),
+            invalidatesTags: ['Memes'],
+        }),
+        deleteMeme: builder.mutation({
+            query: (id) => ({
+                url: `/memes/admin/${id}`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: ['Memes'],
         }),
     }),
 });
@@ -59,5 +86,8 @@ export const memeApi = createApi({
 export const {
     useGetMemesQuery,
     useLikeMemeMutation,
-    useGetFavoritesQuery
+    useMarkMemeAsSeenMutation,
+    useGetFavoritesQuery,
+    useCreateMemeMutation,
+    useDeleteMemeMutation
 } = memeApi;

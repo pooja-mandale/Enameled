@@ -309,3 +309,18 @@ exports.deleteMaterial = catchAsync(async (req, res, next) => {
     });
 });
 
+exports.getAllMaterials = catchAsync(async (req, res, next) => {
+    const materials = await Material.find().populate({
+        path: 'chapter',
+        populate: { path: 'subject' }
+    });
+
+    res.status(200).json({
+        status: 'success',
+        results: materials.length,
+        data: {
+            materials
+        }
+    });
+});
+

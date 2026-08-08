@@ -16,7 +16,7 @@ export const contentApi = createApi({
             return headers;
         },
     }),
-    tagTypes: ['Subject', 'Volume', 'Chapter', 'Material', 'Blog'],
+    tagTypes: ['Subject', 'Chapter', 'Material', 'Blog', 'Carousel'],
     endpoints: (builder) => ({
         // SUBJECTS
         getAllSubjects: builder.query({
@@ -47,34 +47,7 @@ export const contentApi = createApi({
             invalidatesTags: ['Subject'],
         }),
 
-        // VOLUMES
-        getVolumesBySubject: builder.query({
-            query: (subjectId) => `volumes?subjectId=${subjectId}`,
-            providesTags: ['Volume'],
-        }),
-        createVolume: builder.mutation({
-            query: (body) => ({
-                url: 'volumes',
-                method: 'POST',
-                body,
-            }),
-            invalidatesTags: ['Volume'],
-        }),
-        updateVolume: builder.mutation({
-            query: ({ id, ...body }) => ({
-                url: `volumes/${id}`,
-                method: 'PATCH',
-                body,
-            }),
-            invalidatesTags: ['Volume'],
-        }),
-        deleteVolume: builder.mutation({
-            query: (id) => ({
-                url: `volumes/${id}`,
-                method: 'DELETE',
-            }),
-            invalidatesTags: ['Volume'],
-        }),
+
 
         // CHAPTERS
         getAllChapters: builder.query({
@@ -85,10 +58,7 @@ export const contentApi = createApi({
             query: (subjectId) => `content/subjects/${subjectId}/chapters`,
             providesTags: ['Chapter'],
         }),
-        getChaptersByVolume: builder.query({
-            query: (volumeId) => `volumes/${volumeId}/chapters`, // If we use nested routes, or just filter
-            providesTags: ['Chapter'],
-        }),
+
         createChapter: builder.mutation({
             query: (body) => ({
                 url: 'content/chapters',
@@ -97,14 +67,7 @@ export const contentApi = createApi({
             }),
             invalidatesTags: ['Chapter'],
         }),
-        createChapterForVolume: builder.mutation({
-            query: ({ volumeId, ...body }) => ({
-                url: `volumes/${volumeId}/chapters`, // Need to ensure this exists on backend if used
-                method: 'POST',
-                body,
-            }),
-            invalidatesTags: ['Chapter'],
-        }),
+
         createChapterForSubject: builder.mutation({
             query: ({ subjectId, ...body }) => ({
                 url: `content/subjects/${subjectId}/chapters`,
@@ -188,10 +151,43 @@ export const contentApi = createApi({
             }),
             invalidatesTags: ['Blog'],
         }),
-        // ... inside your contentApi endpoints builder
         getAllMaterials: builder.query({
             query: () => 'content/materials', // You might need to create this route on backend
             providesTags: ['Material'],
+        }),
+        uploadImage: builder.mutation({
+            query: (formData) => ({
+                url: 'content/upload-image',
+                method: 'POST',
+                body: formData,
+            }),
+        }),
+        getCarousels: builder.query({
+            query: () => 'content/carousels',
+            providesTags: ['Carousel'],
+        }),
+        createCarousel: builder.mutation({
+            query: (formData) => ({
+                url: 'content/carousels',
+                method: 'POST',
+                body: formData,
+            }),
+            invalidatesTags: ['Carousel'],
+        }),
+        updateCarousel: builder.mutation({
+            query: ({ id, formData }) => ({
+                url: `content/carousels/${id}`,
+                method: 'PATCH',
+                body: formData,
+            }),
+            invalidatesTags: ['Carousel'],
+        }),
+        deleteCarousel: builder.mutation({
+            query: (id) => ({
+                url: `content/carousels/${id}`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: ['Carousel'],
         }),
     }),
 });
@@ -201,15 +197,9 @@ export const {
     useCreateSubjectMutation,
     useUpdateSubjectMutation,
     useDeleteSubjectMutation,
-    useGetVolumesBySubjectQuery,
-    useCreateVolumeMutation,
-    useUpdateVolumeMutation,
-    useDeleteVolumeMutation,
     useGetAllChaptersQuery,
     useGetChaptersBySubjectQuery,
-    useGetChaptersByVolumeQuery,
     useCreateChapterMutation,
-    useCreateChapterForVolumeMutation,
     useCreateChapterForSubjectMutation,
     useUpdateChapterMutation,
     useDeleteChapterMutation,
@@ -222,4 +212,9 @@ export const {
     useCreateBlogMutation,
     useUpdateBlogMutation,
     useDeleteBlogMutation,
+    useUploadImageMutation,
+    useGetCarouselsQuery,
+    useCreateCarouselMutation,
+    useUpdateCarouselMutation,
+    useDeleteCarouselMutation,
 } = contentApi;

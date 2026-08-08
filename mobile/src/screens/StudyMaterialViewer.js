@@ -1,107 +1,74 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ActivityIndicator, Alert, Dimensions } from 'react-native';
+import {
+    View, StyleSheet, Dimensions,
+    Platform
+} from 'react-native';
 import { WebView } from 'react-native-webview';
-import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system/legacy';
 import { getServerUrl } from '../utils/config';
-import { IconButton, Text, Surface } from 'react-native-paper';
+import { IconButton } from 'react-native-paper';
 import { StatusBar } from 'expo-status-bar';
 
-const { width, height } = Dimensions.get('window');
-
 const StudyMaterialViewer = ({ route, navigation }) => {
-    const { url, title } = route.params;
-    const [isLoading, setIsLoading] = useState(true);
-    const [isSharing, setIsSharing] = useState(false);
+    const { url, title } = route.params || {};
+    const [isReady, setIsReady] = useState(false);
 
-    // Fix URL: Avoid double-encoding. 
-    // If the server has %20 on disk, and the URL already has %20, we should not encode it again.
-    // If the URL has spaces, we encode once.
-    const downloadUrl = url.includes('%') ? url : encodeURI(url);
-
-    // Use internal viewer hosted on the server for best display and zoom support
     const serverUrl = getServerUrl();
-    const internalViewerUrl = `${serverUrl}/public/viewer.html?file=${encodeURIComponent(downloadUrl)}`;
 
-    const handleShare = async () => {
-        if (isSharing) return;
-
-        try {
-            setIsSharing(true);
-            const isAvailable = await Sharing.isAvailableAsync();
-
-            if (!isAvailable) {
-                Alert.alert("Info", "Sharing is not available on this device.");
-                return;
-            }
-
-            // Download file locally first
-            const fileName = (title || 'document').replace(/[^a-zA-Z0-9]/g, '_') + '.pdf';
-            const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
-
-            console.log(`[StudyMaterialViewer] Downloading for share: ${downloadUrl}`);
-            const downloadResult = await FileSystem.downloadAsync(downloadUrl, fileUri);
-
-            if (downloadResult.status === 200) {
-                await Sharing.shareAsync(fileUri, {
-                    mimeType: 'application/pdf',
-                    dialogTitle: 'Open PDF with...',
-                });
-            } else {
-                throw new Error(`Failed to download (Status: ${downloadResult.status})`);
-            }
-        } catch (error) {
-            console.error("Sharing error:", error);
-            Alert.alert("Download Error", "Could not download the file for sharing.");
-        } finally {
-            setIsSharing(false);
+    // Clean resolved URL
+    let resolvedUrl = url || '';
+    if (resolvedUrl && !resolvedUrl.startsWith('http') && !resolvedUrl.startsWith('data') && !resolvedUrl.startsWith('blob')) {
+        let cleanPath = resolvedUrl.replace(/\\/g, '/');
+        if (cleanPath.includes('uploads/')) {
+            cleanPath = 'uploads/' + cleanPath.split('uploads/').pop();
+        } else {
+            cleanPath = cleanPath.replace(/^\//, '');
         }
-    };
+        resolvedUrl = serverUrl.endsWith('/') ? `${serverUrl}${cleanPath}` : `${serverUrl}/${cleanPath}`;
+    }
+
+    const internalViewerUrl = `${serverUrl}/public/viewer.html?file=${encodeURIComponent(resolvedUrl)}`;
 
     return (
         <View style={styles.container}>
-            <StatusBar style="light" />
+            <StatusBar style="dark" />
 
-            {/* Header */}
-            <Surface style={styles.header} elevation={4}>
-                <IconButton
-                    icon="arrow-left"
-                    iconColor="#fff"
-                    size={24}
-                    onPress={() => navigation.goBack()}
+            {/* Full-screen Viewer */}
+            {Platform.OS === 'web' ? (
+                <iframe
+                    src={internalViewerUrl}
+                    style={{ flex: 1, width: '100%', height: '100%', border: 'none' }}
+                    title={title || 'Document Viewer'}
                 />
-                <View style={styles.headerTitleContainer}>
-                    <Text style={styles.headerTitle} numberOfLines={1}>{title || 'Study Material'}</Text>
-                </View>
-                <IconButton
-                    icon="share-variant"
-                    iconColor="#fff"
-                    size={24}
-                    onPress={handleShare}
-                    disabled={isSharing}
-                />
-            </Surface>
-
-            <View style={styles.content}>
+            ) : (
                 <WebView
                     source={{ uri: internalViewerUrl }}
-                    onLoadStart={() => setIsLoading(true)}
-                    onLoadEnd={() => setIsLoading(false)}
+                    onLoadEnd={() => setIsReady(true)}
                     style={styles.webview}
-                    startInLoadingState={true}
-                    scalesPageToFit={true}
-                    allowsBackForwardNavigationGestures={true}
                     javaScriptEnabled={true}
                     domStorageEnabled={true}
-                    originWhitelist={['*']}
                     scrollEnabled={true}
                     bounces={false}
-                    renderLoading={() => (
-                        <View style={styles.loadingContainer}>
-                            <ActivityIndicator size="large" color="#fff" />
-                            <Text style={{ color: '#fff', marginTop: 10 }}>Opening PDF...</Text>
-                        </View>
-                    )}
+                    overScrollMode="never"
+                    allowsFullscreenVideo={true}
+                    originWhitelist={['*']}
+                    androidHardwareAccelerationDisabled={false}
+                    scalesPageToFit={false}
+                    mixedContentMode="always"
+                    allowFileAccess={true}
+                    allowFileAccessFromFileURLs={true}
+                    allowUniversalAccessFromFileURLs={true}
+                    setSupportMultipleWindows={false}
+                />
+            )}
+
+            {/* Floating back button (top-left) */}
+            <View style={[styles.fabBack, { top: Platform.OS === 'ios' ? 54 : 36 }]}>
+                <IconButton
+                    icon="arrow-left"
+                    iconColor="#333"
+                    size={22}
+                    onPress={() => navigation.goBack()}
+                    style={styles.fabBtn}
                 />
             </View>
         </View>
@@ -113,41 +80,20 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: '#323639',
     },
-    header: {
-        height: 90,
-        paddingTop: 40,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        backgroundColor: '#007BFF',
-        paddingHorizontal: 10,
-    },
-    headerTitleContainer: {
-        flex: 1,
-        alignItems: 'center',
-    },
-    headerTitle: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: 'bold',
-    },
-    content: {
-        flex: 1,
-    },
     webview: {
         flex: 1,
-        width: width,
-        height: height - 90,
-    },
-    loadingContainer: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        justifyContent: 'center',
-        alignItems: 'center',
         backgroundColor: '#323639',
+    },
+    fabBack: {
+        position: 'absolute',
+        left: 12,
+        zIndex: 999
+    },
+    fabBtn: {
+        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+        borderRadius: 50,
+        margin: 0,
+        elevation: 4,
     },
 });
 

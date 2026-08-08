@@ -65,6 +65,14 @@ export const testApi = createApi({
             }),
             invalidatesTags: (result, error, { testId }) => [{ type: 'Test', id: testId }, { type: 'Question', id: testId }],
         }),
+        updateQuestion: builder.mutation({
+            query: ({ id, ...body }) => ({
+                url: `/tests/questions/${id}`,
+                method: 'PATCH',
+                body,
+            }),
+            invalidatesTags: ['Test', 'Question'],
+        }),
         deleteQuestion: builder.mutation({
             query: (id) => ({
                 url: `/tests/questions/${id}`,
@@ -79,9 +87,27 @@ export const testApi = createApi({
                 method: 'POST',
                 body: { answers },
             }),
+            invalidatesTags: ['Test']
+        }),
+        submitPractice: builder.mutation({
+            query: (data) => ({
+                url: '/tests/submit-practice',
+                method: 'POST',
+                body: data
+            }),
+            invalidatesTags: ['Test']
         }),
         getMyResults: builder.query({
-            query: () => '/tests/my-results',
+            query: (params) => {
+                let url = '/tests/my-results?';
+                if (params?.chapterId) url += `chapterId=${params.chapterId}&`;
+                if (params?.type) url += `type=${params.type}&`;
+                return url;
+            },
+        }),
+        getMockHierarchy: builder.query({
+            query: (modNum) => `/tests/mock-hierarchy/${modNum}`,
+            providesTags: ['Test'],
         }),
     }),
 });
@@ -96,5 +122,7 @@ export const {
     useUpdateQuestionMutation,
     useDeleteQuestionMutation,
     useSubmitTestMutation,
+    useSubmitPracticeMutation,
     useGetMyResultsQuery,
+    useGetMockHierarchyQuery,
 } = testApi;

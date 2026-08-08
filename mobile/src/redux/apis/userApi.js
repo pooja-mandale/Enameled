@@ -1,18 +1,27 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { getBaseUrl } from '../../utils/config';
+import { logout } from '../slices/authSlice';
 
+const rawBaseQuery = fetchBaseQuery({
+    baseUrl: getBaseUrl(),
+    prepareHeaders: (headers, { getState }) => {
+        const token = getState().auth?.token;
+        if (token) headers.set('authorization', `Bearer ${token}`);
+        return headers;
+    },
+});
 
+const baseQueryWithReauth = async (args, api, extraOptions) => {
+    const result = await rawBaseQuery(args, api, extraOptions);
+    if (result?.error?.status === 401) {
+        api.dispatch(logout());
+    }
+    return result;
+};
 
 export const userApi = createApi({
     reducerPath: 'userApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: getBaseUrl(),
-        prepareHeaders: (headers, { getState }) => {
-            const token = getState().auth?.token;
-            if (token) headers.set('authorization', `Bearer ${token}`);
-            return headers;
-        },
-    }),
+    baseQuery: baseQueryWithReauth,
     tagTypes: ['User', 'Contact', 'DailyQuestion'],
     endpoints: (builder) => ({
         getAllUsers: builder.query({
@@ -53,10 +62,27 @@ export const userApi = createApi({
             }),
             invalidatesTags: ['DailyQuestion'],
         }),
+        updateDailyQuestion: builder.mutation({
+            query: ({ id, ...body }) => ({
+                url: `daily-questions/${id}`,
+                method: 'PATCH',
+                body,
+            }),
+            invalidatesTags: ['DailyQuestion'],
+        }),
         markAttendance: builder.mutation({
-            query: () => ({
+            query: (body) => ({
                 url: 'users/attendance/mark',
                 method: 'POST',
+                body,
+            }),
+            invalidatesTags: ['User'],
+        }),
+        saveProgress: builder.mutation({
+            query: (body) => ({
+                url: 'users/save-progress',
+                method: 'POST',
+                body,
             }),
             invalidatesTags: ['User'],
         }),
@@ -87,6 +113,31 @@ export const userApi = createApi({
             }),
             invalidatesTags: ['User'],
         }),
+        updatePassword: builder.mutation({
+            query: (body) => ({
+                url: 'users/updateMyPassword',
+                method: 'PATCH',
+                body,
+            }),
+        }),
+        getUserActivity: builder.query({
+            query: (id) => id ? `users/activity/${id}` : `users/activity/me`,
+            providesTags: ['User'],
+        }),
+        updateFcmToken: builder.mutation({
+            query: (body) => ({
+                url: 'users/updateFcmToken',
+                method: 'PATCH',
+                body,
+            }),
+            invalidatesTags: ['User'],
+        }),
+        triggerStreakReminder: builder.mutation({
+            query: () => ({
+                url: 'users/trigger-streak-reminder',
+                method: 'POST',
+            }),
+        }),
     }),
 });
 
@@ -100,7 +151,13 @@ export const {
     useGetAllInquiriesQuery,
     useDeleteInquiryMutation,
     useUpdateMeMutation,
+    useUpdatePasswordMutation,
     useGetAllDailyQuestionsQuery,
     useCreateDailyQuestionMutation,
     useDeleteDailyQuestionMutation,
+    useUpdateDailyQuestionMutation,
+    useGetUserActivityQuery,
+    useSaveProgressMutation,
+    useUpdateFcmTokenMutation,
+    useTriggerStreakReminderMutation
 } = userApi;

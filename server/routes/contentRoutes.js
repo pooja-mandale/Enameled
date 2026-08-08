@@ -35,6 +35,8 @@ router.route('/chapters/:chapterId/materials')
     .get(contentController.getMaterialsByChapter)
     .post(authController.restrictTo('admin'), uploadDisk.single('file'), contentController.uploadMaterial);
 
+router.get('/materials', contentController.getAllMaterials);
+
 router.route('/materials/:id')
     .patch(authController.restrictTo('admin'), uploadDisk.single('file'), contentController.updateMaterial)
     .delete(authController.restrictTo('admin'), contentController.deleteMaterial);

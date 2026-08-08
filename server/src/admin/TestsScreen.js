@@ -1,9 +1,13 @@
+/**
+ * TestsScreen - Admin panel for managing mock and daily assessments.
+ * Optimized for dynamic theme support and hierarchical module management.
+ */
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, Alert, TouchableOpacity, RefreshControl } from 'react-native';
-import { Text, FAB, Card, IconButton, Modal, Portal, TextInput, Button, ActivityIndicator, RadioButton, useTheme } from 'react-native-paper';
+import { View, StyleSheet, FlatList, ScrollView, TouchableOpacity, Alert, RefreshControl } from 'react-native';
+import { Text, FAB, Card, IconButton, Modal, Portal, TextInput, Button, ActivityIndicator, RadioButton, useTheme, Surface, SegmentedButtons } from 'react-native-paper';
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useGetAllTestsQuery, useCreateTestMutation, useUpdateTestMutation, useDeleteTestMutation } from '../redux/apis/testApi';
 import { useGetAllSubjectsQuery, useGetChaptersBySubjectQuery } from '../redux/apis/contentApi';
-import { LinearGradient } from 'expo-linear-gradient';
 
 const TestsScreen = ({ navigation }) => {
     const theme = useTheme();
@@ -23,6 +27,9 @@ const TestsScreen = ({ navigation }) => {
     const [category, setCategory] = useState('Regular');
     const [selectedChapter, setSelectedChapter] = useState('');
     const [editingTestId, setEditingTestId] = useState(null);
+    const [className, setClassName] = useState('');
+    const [unitName, setUnitName] = useState('');
+    const [unitNumber, setUnitNumber] = useState('');
 
     // Fetch chapters dynamically when subject is selected
     const { data: chaptersData, isLoading: loadingChapters } = useGetChaptersBySubjectQuery(selectedSubject, {
@@ -32,7 +39,7 @@ const TestsScreen = ({ navigation }) => {
 
     // New Filtering States
     const [filterType, setFilterType] = useState('all'); // 'all', 'daily', 'mock'
-    const [selectedModule, setSelectedModule] = useState(null); // null, 1, 2, 3
+    const [selectedModule, setSelectedModule] = useState(null); // null, 1..6
 
     const onRefresh = async () => {
         setRefreshing(true);
@@ -53,7 +60,17 @@ const TestsScreen = ({ navigation }) => {
             setCategory(modOrTest.category || 'Regular');
             setSelectedChapter(modOrTest.chapter?._id || '');
             setMockModule(modOrTest.mockModule?.toString() || '1');
+            setClassName(modOrTest.className || '');
+            setUnitName(modOrTest.unitName || '');
+            setUnitNumber(modOrTest.unitNumber?.toString() || '');
             setEditingTestId(modOrTest._id);
+        } else if (modOrTest && typeof modOrTest === 'object') {
+            // Pre-fill for hierarchical addition
+            if (modOrTest.className) setClassName(modOrTest.className);
+            if (modOrTest.unitName) setUnitName(modOrTest.unitName);
+            if (modOrTest.unitNumber) setUnitNumber(modOrTest.unitNumber.toString());
+            if (modOrTest.mockModule) setMockModule(modOrTest.mockModule.toString());
+            setType('mock');
         }
         setVisible(true);
     };
@@ -67,6 +84,9 @@ const TestsScreen = ({ navigation }) => {
         setCategory('Regular');
         setSelectedChapter('');
         setMockModule('1');
+        setClassName('');
+        setUnitName('');
+        setUnitNumber('');
         setEditingTestId(null);
     };
 
@@ -84,7 +104,10 @@ const TestsScreen = ({ navigation }) => {
                 subject: selectedSubject || undefined,
                 chapter: selectedChapter || undefined,
                 category,
-                mockModule: type === 'mock' ? Number(mockModule) : undefined
+                mockModule: type === 'mock' ? Number(mockModule) : undefined,
+                className: (type === 'mock' && mockModule === '6') ? className : undefined,
+                unitName: (type === 'mock' && mockModule === '6') ? unitName : undefined,
+                unitNumber: (type === 'mock' && mockModule === '6' && unitNumber) ? Number(unitNumber) : undefined
             };
 
             if (editingTestId) {
@@ -96,7 +119,6 @@ const TestsScreen = ({ navigation }) => {
             }
             hideModal();
         } catch (err) {
-            console.error("Failed to save test", err);
             Alert.alert("Error", `Failed to ${editingTestId ? 'update' : 'create'} test.`);
         }
     };
@@ -115,7 +137,25 @@ const TestsScreen = ({ navigation }) => {
 
     const getModuleCount = (modNum) => tests.filter(t => t.type === 'mock' && t.mockModule === modNum).length;
 
-    // Apply Filters
+    // Get Suggestions for Class and Unit
+    const existingClasses = [...new Set(tests.filter(t => t.type === 'mock').map(t => t.className).filter(Boolean))].sort();
+    const existingUnits = [...new Set(tests.filter(t => t.type === 'mock' && (!className || t.className === className)).map(t => t.unitName).filter(Boolean))].sort();
+
+    // Grouping for Mock View
+    const groupedMockTests = {};
+    if (filterType === 'mock' && selectedModule) {
+        const moduleTests = tests.filter(t => t.type === 'mock' && t.mockModule === selectedModule);
+        moduleTests.forEach(test => {
+            const cls = test.className || 'General';
+            const unitKey = test.unitNumber ? `Unit ${test.unitNumber}: ${test.unitName}` : (test.unitName || 'General Units');
+
+            if (!groupedMockTests[cls]) groupedMockTests[cls] = {};
+            if (!groupedMockTests[cls][unitKey]) groupedMockTests[cls][unitKey] = [];
+            groupedMockTests[cls][unitKey].push(test);
+        });
+    }
+
+    // Apply Filters for List View
     const filteredTests = tests.filter(test => {
         if (filterType !== 'all' && test.type !== filterType) return false;
         if (filterType === 'mock' && selectedModule !== null && test.mockModule !== selectedModule) return false;
@@ -123,12 +163,7 @@ const TestsScreen = ({ navigation }) => {
     });
 
     return (
-        <View style={styles.container}>
-            <LinearGradient colors={['#007BFF', '#FF3B30']} style={styles.header}>
-                <IconButton icon="arrow-left" iconColor="#fff" onPress={() => navigation.goBack()} />
-                <Text style={styles.headerTitle}>Manage Tests</Text>
-            </LinearGradient>
-
+        <Animated.View style={styles.container} layout={LinearTransition.springify()}>
             <FlatList
                 data={filteredTests}
                 keyExtractor={(item) => item._id}
@@ -165,7 +200,7 @@ const TestsScreen = ({ navigation }) => {
                                     )}
                                 </View>
                                 <View style={styles.badgeRow}>
-                                    {[1, 2, 3].map(num => (
+                                    {[1, 2, 3, 4, 5, 6].map(num => (
                                         <TouchableOpacity
                                             key={num}
                                             style={[styles.moduleBadge, selectedModule === num && styles.activeModule]}
@@ -174,7 +209,7 @@ const TestsScreen = ({ navigation }) => {
                                             <View style={[styles.badgeCircle, { backgroundColor: getModuleCount(num) > 0 ? '#28A745' : '#ffa000' }]}>
                                                 <Text style={styles.badgeText}>{getModuleCount(num)}</Text>
                                             </View>
-                                            <Text style={styles.badgeLabel}>Module {num}</Text>
+                                            <Text style={styles.badgeLabel}>M{num}</Text>
                                             {selectedModule === num && (
                                                 <IconButton icon="plus-circle" size={16} iconColor="#007BFF" style={{ margin: 0, marginTop: 5 }} onPress={() => showModal(num)} />
                                             )}
@@ -187,162 +222,293 @@ const TestsScreen = ({ navigation }) => {
                         {filterType === 'mock' && selectedModule && (
                             <View style={styles.moduleHeader}>
                                 <Text style={styles.moduleHeaderText}>Module {selectedModule} Tests</Text>
-                                <Button icon="plus" mode="outlined" onPress={() => showModal(selectedModule)} compact>
-                                    Add Test
+                                <Button
+                                    icon="plus"
+                                    mode="contained"
+                                    onPress={() => showModal(selectedModule)}
+                                    compact
+                                    buttonColor="#007BFF"
+                                    textColor="#fff"
+                                    style={{ borderRadius: 8 }}
+                                >
+                                    Add Normal Mock Test
                                 </Button>
+                            </View>
+                        )}
+
+                        {filterType === 'mock' && selectedModule === 6 && (
+                            <View style={styles.hierarchyContainer}>
+                                <View style={styles.hierarchyHeader}>
+                                    <Text style={styles.hierarchyTitle}>Module 6 Hierarchical Addition</Text>
+                                    <Button
+                                        icon="layers-plus"
+                                        mode="contained-tonal"
+                                        labelStyle={{ fontSize: 11 }}
+                                        onPress={() => showModal({ mockModule: 6 })}
+                                        style={{ borderRadius: 8 }}
+                                    >
+                                        Add New Class
+                                    </Button>
+                                </View>
+
+                                {Object.keys(groupedMockTests).map((cls, idx) => (
+                                    <Animated.View
+                                        key={cls}
+                                        style={styles.classSection}
+                                        entering={FadeInDown.delay(idx * 100).springify()}
+                                        layout={LinearTransition}
+                                    >
+                                        <View style={styles.classHeader}>
+                                            <IconButton icon="school" size={20} iconColor="#4A69BD" style={{ margin: 0 }} />
+                                            <Text style={styles.classTitle}>{cls}</Text>
+                                            <IconButton icon="plus" size={18} onPress={() => showModal({ mockModule: 6, className: cls })} />
+                                        </View>
+
+                                        {Object.keys(groupedMockTests[cls]).map(unt => (
+                                            <Surface key={unt} style={styles.unitSurface} elevation={1}>
+                                                <View style={styles.unitHeader}>
+                                                    <IconButton icon="folder-outline" size={16} iconColor="#666" style={{ margin: 0 }} />
+                                                    <Text style={styles.unitTitle}>{unt}</Text>
+                                                    <IconButton
+                                                        icon="playlist-plus"
+                                                        size={22}
+                                                        iconColor="#28A745"
+                                                        onPress={() => {
+                                                            const match = unt.match(/Unit (\d+): (.+)/);
+                                                            showModal({
+                                                                mockModule: 6,
+                                                                className: cls,
+                                                                unitNumber: match ? match[1] : '',
+                                                                unitName: match ? match[2] : unt
+                                                            });
+                                                        }}
+                                                    />
+                                                </View>
+                                                {groupedMockTests[cls][unt].map(test => (
+                                                    <TouchableOpacity
+                                                        key={test._id}
+                                                        style={styles.testItem}
+                                                        onPress={() => navigation.navigate('AdminQuestions', { testId: test._id, testTitle: test.title })}
+                                                    >
+                                                        <View style={styles.testItemContent}>
+                                                            <IconButton icon="file-document-edit-outline" size={18} iconColor="#666" style={{ margin: 0 }} />
+                                                            <View style={{ flex: 1 }}>
+                                                                <Text style={styles.testItemTitle}>{test.title}</Text>
+                                                                <Text style={styles.testItemMeta}>{test.duration}m • {test.totalMarks} Marks</Text>
+                                                            </View>
+                                                            <IconButton icon="pencil" size={18} onPress={() => showModal(test)} />
+                                                            <IconButton icon="delete" size={18} iconColor={theme.colors.error} onPress={() => handleDelete(test._id)} />
+                                                        </View>
+                                                    </TouchableOpacity>
+                                                ))}
+                                            </Surface>
+                                        ))}
+                                    </Animated.View>
+                                ))}
                             </View>
                         )}
                     </View>
                 }
-                renderItem={({ item }) => (
-                    <Card style={styles.card} onPress={() => navigation.navigate('AdminQuestions', { testId: item._id, testTitle: item.title })}>
-                        <Card.Title
-                            title={item.title}
-                            subtitle={`${item.type.toUpperCase()}${item.type === 'mock' ? ` (M${item.mockModule})` : ` (${item.category || 'Regular'})`} • ${item.duration}m • ${item.totalMarks} Marks`}
-                            left={(props) => <IconButton {...props} icon={item.category === 'PYQ' ? 'trophy' : item.category === 'NCERT' ? 'book-open-variant' : 'clipboard-text'} iconColor={theme.colors.primary} />}
-                            right={(props) => (
-                                <View style={{ flexDirection: 'row' }}>
-                                    <IconButton {...props} icon="pencil" iconColor={theme.colors.primary} onPress={() => showModal(item)} />
-                                    <IconButton {...props} icon="delete" iconColor={theme.colors.error} onPress={() => handleDelete(item._id)} />
-                                </View>
-                            )}
-                        />
-                    </Card>
-                )}
+                renderItem={({ item, index }) => {
+                    if (filterType === 'mock' && selectedModule === 6) return null;
+                    return (
+                        <Animated.View entering={FadeInDown.delay(index * 50).springify()} layout={LinearTransition}>
+                            <Card style={styles.card} onPress={() => navigation.navigate('AdminQuestions', { testId: item._id, testTitle: item.title })}>
+                                <Card.Title
+                                    title={item.title}
+                                    subtitle={`${item.type.toUpperCase()}${item.type === 'mock' ? ` (M${item.mockModule})` : ` (${item.category || 'Regular'})`} • ${item.duration}m • ${item.totalMarks} Marks`}
+                                    left={(props) => <IconButton {...props} icon={item.category === 'PYQ' ? 'trophy' : item.category === 'NCERT' ? 'book-open-variant' : 'clipboard-text'} iconColor={theme.colors.primary} />}
+                                    right={(props) => (
+                                        <View style={{ flexDirection: 'row' }}>
+                                            <IconButton {...props} icon="pencil" iconColor={theme.colors.primary} onPress={() => showModal(item)} />
+                                            <IconButton {...props} icon="delete" iconColor={theme.colors.error} onPress={() => handleDelete(item._id)} />
+                                        </View>
+                                    )}
+                                />
+                                {item.type === 'mock' && (
+                                    <Card.Content style={{ paddingTop: 0, marginTop: -10 }}>
+                                        <Text style={{ fontSize: 10, color: '#666', fontStyle: 'italic' }}>
+                                            {item.className || 'General'} › {item.unitName || 'Units'}
+                                        </Text>
+                                    </Card.Content>
+                                )}
+                            </Card>
+                        </Animated.View>
+                    );
+                }}
                 ListEmptyComponent={<Text style={styles.emptyText}>No tests found. Create one!</Text>}
             />
 
             <Portal>
                 <Modal visible={visible} onDismiss={hideModal} contentContainerStyle={styles.modal}>
-                    <Text style={styles.modalTitle}>{editingTestId ? 'Update Test' : 'New Test'}</Text>
-                    <TextInput label="Test Title" value={title} onChangeText={setTitle} style={styles.input} mode="outlined" />
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
+                        <Text style={styles.modalTitle}>{editingTestId ? 'Update Test' : 'New Test'}</Text>
+                        <TextInput label="Test Title" value={title} onChangeText={setTitle} style={styles.input} mode="outlined" />
 
-                    <View style={styles.radioGroup}>
-                        <Text style={styles.label}>Type:</Text>
-                        <RadioButton.Group onValueChange={newValue => setType(newValue)} value={type}>
-                            <View style={styles.radioItem}><RadioButton value="daily" /><Text>Daily</Text></View>
-                            <View style={styles.radioItem}><RadioButton value="chapter-wise" /><Text>Chapter</Text></View>
-                            <View style={styles.radioItem}><RadioButton value="mock" /><Text>Mock</Text></View>
-                        </RadioButton.Group>
-                    </View>
-
-                    <TextInput label="Duration (mins)" value={duration} onChangeText={setDuration} keyboardType="numeric" style={styles.input} mode="outlined" />
-
-                    {type === 'mock' && (
                         <View style={styles.radioGroup}>
-                            <Text style={styles.label}>Module:</Text>
-                            <RadioButton.Group onValueChange={newValue => setMockModule(newValue)} value={mockModule}>
-                                <View style={styles.radioItem}><RadioButton value="1" /><Text>M1</Text></View>
-                                <View style={styles.radioItem}><RadioButton value="2" /><Text>M2</Text></View>
-                                <View style={styles.radioItem}><RadioButton value="3" /><Text>M3</Text></View>
+                            <Text style={styles.label}>Type:</Text>
+                            <RadioButton.Group onValueChange={newValue => setType(newValue)} value={type}>
+                                <View style={styles.radioItem}><RadioButton value="daily" /><Text>Daily</Text></View>
+                                <View style={styles.radioItem}><RadioButton value="chapter-wise" /><Text>Chapter</Text></View>
+                                <View style={styles.radioItem}><RadioButton value="mock" /><Text>Mock</Text></View>
                             </RadioButton.Group>
                         </View>
-                    )}
 
-                    {type !== 'mock' && (
-                        <View style={styles.subjectContainer}>
-                            <Text style={styles.label}>Select Subject:</Text>
-                            <FlatList
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                data={subjects}
-                                keyExtractor={item => item._id}
-                                renderItem={({ item }) => (
-                                    <Button
-                                        mode={selectedSubject === item._id ? 'contained' : 'outlined'}
-                                        onPress={() => setSelectedSubject(item._id)}
-                                        style={styles.subjectButton}
-                                        compact
-                                    >
-                                        {item.name}
-                                    </Button>
-                                )}
-                            />
-                        </View>
-                    )}
+                        <TextInput label="Duration (mins)" value={duration} onChangeText={setDuration} keyboardType="numeric" style={styles.input} mode="outlined" />
 
-                    {type === 'chapter-wise' && selectedSubject && (
-                        <View style={styles.subjectContainer}>
-                            <Text style={styles.label}>Select Category:</Text>
+                        {type === 'mock' && (
                             <View style={styles.radioGroup}>
-                                <RadioButton.Group onValueChange={newValue => setCategory(newValue)} value={category}>
-                                    <View style={styles.radioItem}><RadioButton value="Regular" /><Text>Regular</Text></View>
-                                    <View style={styles.radioItem}><RadioButton value="PYQ" /><Text>PYQ</Text></View>
-                                    <View style={styles.radioItem}><RadioButton value="MCQ" /><Text>MCQ</Text></View>
-                                    <View style={styles.radioItem}><RadioButton value="NCERT" /><Text>NCERT</Text></View>
+                                <Text style={styles.label}>Module:</Text>
+                                <RadioButton.Group onValueChange={newValue => setMockModule(newValue)} value={mockModule}>
+                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                                        {[1, 2, 3, 4, 5, 6].map(m => (
+                                            <View key={m} style={styles.radioItem}><RadioButton value={m.toString()} /><Text>M{m}</Text></View>
+                                        ))}
+                                    </View>
                                 </RadioButton.Group>
                             </View>
-                            <Text style={styles.label}>Select Chapter:</Text>
-                            {loadingChapters ? (
-                                <ActivityIndicator size="small" color={theme.colors.primary} />
-                            ) : (
-                                <FlatList
-                                    horizontal
-                                    showsHorizontalScrollIndicator={false}
-                                    data={chapters}
-                                    keyExtractor={item => item._id}
-                                    renderItem={({ item }) => (
+                        )}
+
+                        {type === 'mock' && mockModule === '6' && (
+                            <View>
+                                <View style={{ flexDirection: 'row', gap: 10 }}>
+                                    <TextInput label="Class (e.g. 11th, 12th)" value={className} onChangeText={setClassName} style={[styles.input, { flex: 1 }]} mode="outlined" />
+                                    <TextInput label="Unit #" value={unitNumber} onChangeText={setUnitNumber} keyboardType="numeric" style={[styles.input, { width: 80 }]} mode="outlined" />
+                                </View>
+                                {existingClasses.length > 0 && (
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, marginTop: -5 }}>
+                                        {existingClasses.map(c => (
+                                            <Button key={c} mode="outlined" compact style={{ marginRight: 8 }} onPress={() => setClassName(c)} labelStyle={{ fontSize: 10 }}>{c}</Button>
+                                        ))}
+                                    </ScrollView>
+                                )}
+
+                                <TextInput label="Unit Name (e.g. Mechanics)" value={unitName} onChangeText={setUnitName} style={styles.input} mode="outlined" />
+                                {existingUnits.length > 0 && (
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, marginTop: -5 }}>
+                                        {existingUnits.map(u => (
+                                            <Button key={u} mode="outlined" compact style={{ marginRight: 8 }} onPress={() => setUnitName(u)} labelStyle={{ fontSize: 10 }}>{u}</Button>
+                                        ))}
+                                    </ScrollView>
+                                )}
+                            </View>
+                        )}
+
+                        {type !== 'mock' && (
+                            <View style={styles.subjectContainer}>
+                                <Text style={styles.label}>Select Subject:</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                                    {subjects.map(item => (
                                         <Button
-                                            mode={selectedChapter === item._id ? 'contained' : 'outlined'}
-                                            onPress={() => setSelectedChapter(item._id)}
+                                            key={item._id}
+                                            mode={selectedSubject === item._id ? 'contained' : 'outlined'}
+                                            onPress={() => setSelectedSubject(item._id)}
                                             style={styles.subjectButton}
                                             compact
+                                            labelStyle={{ fontSize: 11 }}
                                         >
-                                            {item.title}
+                                            {item.name}
                                         </Button>
-                                    )}
-                                />
-                            )}
-                        </View>
-                    )}
+                                    ))}
+                                </ScrollView>
+                            </View>
+                        )}
 
-                    <Button
-                        mode="contained"
-                        onPress={handleSave}
-                        loading={isCreating || isUpdating}
-                        disabled={isCreating || isUpdating}
-                        style={styles.saveButton}
-                    >
-                        {editingTestId ? 'Update Test' : 'Save Test'}
-                    </Button>
+                        {type === 'chapter-wise' && selectedSubject && (
+                            <View style={styles.subjectContainer}>
+                                <Text style={styles.label}>Select Category:</Text>
+                                <SegmentedButtons
+                                    value={category}
+                                    onValueChange={setCategory}
+                                    buttons={[
+                                        { value: 'Regular', label: 'Reg', dense: true },
+                                        { value: 'PYQ', label: 'PYQ', dense: true },
+                                        { value: 'MCQ', label: 'MCQ', dense: true },
+                                        { value: 'NCERT', label: 'CERT', dense: true },
+                                    ]}
+                                    style={{ marginBottom: 15 }}
+                                />
+
+                                <View>
+                                    <Text style={[styles.label, { color: theme.colors.onSurfaceVariant }]}>Select Chapter:</Text>
+                                    {loadingChapters ? <ActivityIndicator size="small" /> : (
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.subjectContainer}>
+                                            {chapters.map(c => (
+                                                <Button
+                                                    key={c._id}
+                                                    mode={selectedChapter === c._id ? "contained" : "outlined"}
+                                                    onPress={() => setSelectedChapter(c._id)}
+                                                    style={styles.subjectButton}
+                                                >
+                                                    {c.title}
+                                                </Button>
+                                            ))}
+                                        </ScrollView>
+                                    )}
+                                </View>
+                            </View>
+                        )}
+
+                        <Button mode="contained" onPress={handleSave} loading={isCreating || isUpdating} style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}>
+                            {editingTestId ? 'Update Exam' : 'Save & Publish'}
+                        </Button>
+                    </ScrollView>
                 </Modal>
             </Portal>
 
-            <FAB style={styles.fab} icon="plus" onPress={() => showModal(selectedModule)} label="New Test" />
-        </View>
+            {filterType !== 'mock' && (
+                <FAB
+                    style={[styles.fab, { backgroundColor: theme.colors.primary }]}
+                    icon="plus"
+                    color="#FFF"
+                    onPress={() => showModal(selectedModule)}
+                    label="New Test"
+                />
+            )}
+        </Animated.View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f5f6fa' },
-    header: { padding: 20, paddingTop: 50, flexDirection: 'row', alignItems: 'center', borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTitle: { color: '#fff', fontSize: 22, fontWeight: 'bold', marginLeft: 10 },
-    listContent: { padding: 20 },
-    card: { marginBottom: 15, borderRadius: 12, elevation: 3, backgroundColor: '#fff' },
-    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: '#007BFF' },
-    emptyText: { textAlign: 'center', marginTop: 50, color: '#999', fontSize: 16 },
-    modal: { backgroundColor: 'white', padding: 20, margin: 20, borderRadius: 15 },
-    modalTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 20, textAlign: 'center', color: '#007BFF' },
-    label: { fontSize: 13, fontWeight: 'bold', marginBottom: 8, color: '#666', marginTop: 5 },
-    input: { marginBottom: 15, backgroundColor: '#fff' },
-    saveButton: { marginTop: 10, backgroundColor: '#007BFF' },
+    container: { flex: 1 },
+    listContent: { padding: 15 },
+    card: { marginBottom: 15, borderRadius: 20, borderWidth: 1 },
+    fab: { position: 'absolute', margin: 20, right: 0, bottom: 80, backgroundColor: '#1A1C1E', borderRadius: 20 },
+    emptyText: { textAlign: 'center', marginTop: 50, fontSize: 14, fontWeight: '500' },
+    modal: { padding: 25, margin: 20, borderRadius: 25, maxHeight: '90%' },
+    modalTitle: { fontSize: 22, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
+    label: { fontSize: 13, fontWeight: 'bold', marginBottom: 8, marginTop: 5 },
+    input: { marginBottom: 15, backgroundColor: 'transparent' },
+    saveButton: { marginTop: 10, borderRadius: 12, paddingVertical: 8 },
     radioGroup: { flexDirection: 'row', alignItems: 'center', marginBottom: 15, flexWrap: 'wrap' },
     radioItem: { flexDirection: 'row', alignItems: 'center', marginRight: 15 },
     subjectContainer: { marginBottom: 15 },
     subjectButton: { marginRight: 10, marginBottom: 8 },
-    summaryContainer: { backgroundColor: '#fff', padding: 15, borderRadius: 15, marginBottom: 20, elevation: 2 },
-    summaryTitle: { fontSize: 16, fontWeight: 'bold', color: '#007BFF', marginBottom: 12 },
+    summaryContainer: { padding: 15, borderRadius: 20, marginBottom: 20, elevation: 0, borderWidth: 1 },
+    summaryTitle: { fontSize: 15, fontWeight: 'bold', marginBottom: 12 },
     badgeRow: { flexDirection: 'row', justifyContent: 'space-around' },
-    moduleBadge: { alignItems: 'center' },
-    badgeCircle: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 5 },
-    badgeText: { color: '#fff', fontWeight: 'bold' },
-    badgeLabel: { fontSize: 12, color: '#666' },
-    filterBar: { flexDirection: 'row', marginBottom: 15, justifyContent: 'center' },
-    filterChip: { marginHorizontal: 5, borderRadius: 20 },
-    activeModule: { borderBottomWidth: 2, borderBottomColor: '#007BFF', paddingBottom: 5 },
+    moduleBadge: { alignItems: 'center', padding: 5 },
+    badgeCircle: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: 5 },
+    badgeText: { color: '#fff', fontWeight: 'bold', fontSize: 11 },
+    badgeLabel: { fontSize: 10, color: '#888', fontWeight: 'bold' },
+    filterBar: { flexDirection: 'row', marginBottom: 15, justifyContent: 'center', gap: 10 },
+    filterChip: { borderRadius: 15, elevation: 0 },
+    activeModule: { borderRadius: 12, borderWidth: 1 },
     moduleHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15, paddingHorizontal: 5 },
-    moduleHeaderText: { fontSize: 18, fontWeight: 'bold', color: '#333' }
+    moduleHeaderText: { fontSize: 16, fontWeight: 'bold' },
+    hierarchyContainer: { marginTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.1)', paddingTop: 15 },
+    hierarchyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+    hierarchyTitle: { fontSize: 14, fontWeight: 'bold', color: '#666' },
+    classSection: { marginBottom: 20 },
+    classHeader: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingRight: 5, marginBottom: 10 },
+    classTitle: { flex: 1, fontSize: 15, fontWeight: 'bold' },
+    unitSurface: { borderRadius: 15, padding: 12, marginBottom: 10, marginLeft: 10 },
+    unitHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(0,0,0,0.05)', paddingBottom: 5 },
+    unitTitle: { fontSize: 13, fontWeight: 'bold' },
+    testItem: { marginBottom: 5 },
+    testItemContent: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    testItemTitle: { fontSize: 13, fontWeight: '500' },
+    testItemMeta: { fontSize: 11, color: '#999' }
 });
 
 export default TestsScreen;
-

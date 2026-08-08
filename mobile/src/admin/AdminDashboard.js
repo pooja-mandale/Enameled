@@ -1,35 +1,28 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Switch, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Dimensions, Switch, Alert, RefreshControl } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { IconButton, Card, useTheme } from 'react-native-paper';
+import { IconButton, useTheme, Surface } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGetSystemStatsQuery } from '../redux/apis/userApi';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout, setTheme } from '../redux/slices/authSlice';
+import BrandHeader from '../components/BrandHeader';
 
 const { width } = Dimensions.get('window');
 
 const AdminDashboard = ({ navigation }) => {
     const theme = useTheme();
+    const C = theme.colors;
     const dispatch = useDispatch();
     const darkMode = useSelector((state) => state.auth?.darkMode);
-
-    // 1. Local state for refreshing indicator
     const [refreshing, setRefreshing] = useState(false);
-
-    // Fetch Dynamic Stats
     const { data, isLoading, refetch } = useGetSystemStatsQuery();
     const statsData = data?.data?.stats;
 
-    // 2. Handle the pull-to-refresh action
     const onRefresh = useCallback(async () => {
         setRefreshing(true);
-        try {
-            await refetch().unwrap(); // Force a fresh network request
-        } catch (error) {
-            console.error("Refresh failed:", error);
-        } finally {
-            setRefreshing(false);
-        }
+        try { await refetch().unwrap(); } catch (e) { }
+        finally { setRefreshing(false); }
     }, [refetch]);
 
     const stats = [
@@ -39,279 +32,206 @@ const AdminDashboard = ({ navigation }) => {
     ];
 
     const handleLogout = () => {
-        Alert.alert("Logout", "Are you sure?", [
-            { text: "Cancel", style: "cancel" },
-            {
-                text: "Logout",
-                style: 'destructive',
-                onPress: () => {
-                    dispatch(logout());
-                    navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-                }
-            }
+        Alert.alert('Logout', 'Are you sure?', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Logout', style: 'destructive', onPress: () => dispatch(logout()) },
         ]);
     };
 
+    const insets = useSafeAreaInsets();
+
+    // Grid cards configuration
+    const gridCards = [
+        { label: 'Subjects & Chapters', icon: 'book-multiple', iconColor: '#007BFF', iconBg: darkMode ? '#1A2E4A' : '#EBF5FF', route: 'AdminSubjects' },
+        { label: 'Manage Tests', icon: 'text-box-check', iconColor: '#28A745', iconBg: darkMode ? '#1A3A28' : '#EDFFF2', route: 'AdminTests' },
+        { label: 'Manage Users', icon: 'account-cog', iconColor: '#8E2DE2', iconBg: darkMode ? '#2A1A40' : '#F5EEFF', route: 'AdminUsers' },
+        { label: 'System Reports', icon: 'finance', iconColor: '#f85032', iconBg: darkMode ? '#3A1C18' : '#FFF1EE', route: 'AdminReports' },
+        { label: 'Roadmap Builder', icon: 'map-marker-path', iconColor: '#FF7A00', iconBg: darkMode ? '#3A2A10' : '#FFF8EC', route: 'AdminPlanner' },
+        { label: 'Customer Support', icon: 'comment-question', iconColor: '#00BCD4', iconBg: darkMode ? '#0A2E35' : '#E6FAFE', route: 'AdminInquiries' },
+        { label: 'Streaks & Logs', icon: 'trending-up', iconColor: '#FF5252', iconBg: darkMode ? '#3A1818' : '#FFEEEE', route: 'AdminAttendance' },
+        { label: 'Daily Curations', icon: 'calendar-outline', iconColor: '#4CAF50', iconBg: darkMode ? '#183A1E' : '#EDFFF1', route: 'AdminDailyQuestions' },
+        { label: 'Chill Corner', icon: 'emoticon-outline', iconColor: '#9C27B0', iconBg: darkMode ? '#2D1A35' : '#F3E5F5', route: 'AdminMemes' },
+        { label: 'Home Carousel', icon: 'view-carousel', iconColor: '#E91E63', iconBg: darkMode ? '#3A1820' : '#FCE4EC', route: 'AdminCarousel' },
+        { label: 'Profile & Security', icon: 'shield-account', iconColor: '#f39c12', iconBg: darkMode ? '#3A2E10' : '#FFF9EB', route: 'Profile' },
+    ];
+
     return (
-        <ScrollView
-            style={[styles.container, { backgroundColor: theme.colors.background }]}
-            // 3. Attach RefreshControl to ScrollView
-            refreshControl={
-                <RefreshControl
-                    refreshing={refreshing}
-                    onRefresh={onRefresh}
-                    colors={[theme.colors.primary, '#FF3B30']} // Android colors
-                    tintColor={darkMode ? "#fff" : "#007BFF"} // iOS color
-                />
-            }
-        >
-            <LinearGradient colors={['#007BFF', '#FF3B30']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <View style={styles.headerContent}>
-                        <Text style={styles.welcomeText}>Admin Panel</Text>
-                        <Text style={styles.subText}>System Overview</Text>
+        <View style={[styles.container, { backgroundColor: C.background }]}>
+            <BrandHeader
+                title="System Administrator"
+                subtitle="Executive Control"
+                rightIcon="logout"
+                onRightPress={handleLogout}
+                hideMenu={true}
+            />
+
+            <ScrollView
+                style={styles.scrollView}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={onRefresh}
+                        colors={[C.primary]}
+                        tintColor={C.primary}
+                    />
+                }
+            >
+                {/* Top Actions Row */}
+                <View style={styles.topActionsRow}>
+                    <View style={[styles.badgeContainer, { backgroundColor: C.card }]}>
+                        <IconButton icon="shield-check" iconColor="#FFD700" size={16} style={{ margin: 0 }} />
+                        <Text style={[styles.badgeText, { color: C.textSecondary }]}>SECURE ACCESS</Text>
                     </View>
-                    <View style={styles.headerActions}>
-                        <View style={styles.themeToggleContainer}>
-                            <IconButton
-                                icon={darkMode ? "weather-sunny" : "weather-night"}
-                                iconColor="white"
-                                size={18}
-                                style={{ margin: 0 }}
-                            />
-                            <Switch
-                                value={darkMode}
-                                onValueChange={(val) => dispatch(setTheme(val))}
-                                trackColor={{ false: "rgba(255,255,255,0.3)", true: "#28A745" }}
-                                thumbColor={darkMode ? "#fff" : "#f4f3f4"}
-                                style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
-                            />
-                        </View>
-                        <IconButton icon="logout" iconColor="white" size={22} onPress={handleLogout} />
+                    <View style={styles.themeSwitchContainer}>
+                        <IconButton
+                            icon={darkMode ? 'weather-night' : 'weather-sunny'}
+                            iconColor={darkMode ? '#FFD700' : '#94A3B8'}
+                            size={20}
+                        />
+                        <Switch
+                            value={darkMode}
+                            onValueChange={(val) => dispatch(setTheme(val))}
+                            trackColor={{ false: C.border, true: '#4158D0' }}
+                            thumbColor={darkMode ? '#C850C0' : '#fff'}
+                        />
                     </View>
                 </View>
-            </LinearGradient>
 
-            <View style={styles.statsContainer}>
-                {stats.map((item, index) => (
-                    <Card key={index} style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={4}>
-                        <View style={[styles.statIconContainer, { backgroundColor: item.color + '15' }]}>
-                            <IconButton icon={item.icon} iconColor={item.color} size={22} style={{ margin: 0 }} />
-                        </View>
-                        <Text style={[styles.statCount, { color: theme.colors.onSurface }]}>
-                            {isLoading && !refreshing ? '...' : item.count}
-                        </Text>
-                        <Text style={styles.statLabel} numberOfLines={1}>{item.label}</Text>
-                    </Card>
-                ))}
-            </View>
-
-            <View style={styles.sectionContainer}>
-                <Text style={[styles.sectionTitle, { color: theme.colors.primary }]}>Manage System</Text>
-
-                <View style={styles.gridContainer}>
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminSubjects')}>
-                        <LinearGradient colors={['#6a11cb', '#2575fc']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="book-open-page-variant" iconColor="#fff" size={28} />
+                {/* Stats Row */}
+                <View style={styles.statsContainer}>
+                    {stats.map((item, index) => (
+                        <Surface
+                            key={`stat-${index}`}
+                            style={[styles.statCard, { backgroundColor: C.card, borderColor: C.border }]}
+                            elevation={2}
+                        >
+                            <View style={[styles.statIconBox, { backgroundColor: item.color + '18' }]}>
+                                <IconButton icon={item.icon} iconColor={item.color} size={22} style={{ margin: 0 }} />
                             </View>
-                            <Text style={styles.gridText}>Subjects & Chapters</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminTests')}>
-                        <LinearGradient colors={['#11998e', '#38ef7d']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="clipboard-list" iconColor="#fff" size={28} />
-                            </View>
-                            <Text style={styles.gridText}>Manage Tests</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminUsers')}>
-                        <LinearGradient colors={['#4568DC', '#B06AB3']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="account-group" iconColor="#fff" size={28} />
-                            </View>
-                            <Text style={styles.gridText}>Manage Users</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminReports')}>
-                        <LinearGradient colors={['#EB3349', '#F45C43']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="chart-bar" iconColor="#fff" size={28} />
-                            </View>
-                            <Text style={styles.gridText}>System Reports</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminPlanner')}>
-                        <LinearGradient colors={['#FF9966', '#FF5E62']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="calendar-month" iconColor="#fff" size={28} />
-                            </View>
-                            <Text style={styles.gridText}>Study Planner</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminInquiries')}>
-                        <LinearGradient colors={['#00C9FF', '#92FE9D']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="message-text" iconColor="#fff" size={28} />
-                            </View>
-                            <Text style={styles.gridText}>Contact Inquiries</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminAttendance')}>
-                        <LinearGradient colors={['#FF5F6D', '#FFC371']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="fire" iconColor="#fff" size={28} />
-                            </View>
-                            <Text style={styles.gridText}>Attendance & Streaks</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('AdminDailyQuestions')}>
-                        <LinearGradient colors={['#0093E9', '#80D0C7']} style={styles.gridGradient}>
-                            <View style={styles.iconCircle}>
-                                <IconButton icon="calendar-check" iconColor="#fff" size={28} />
-                            </View>
-                            <Text style={styles.gridText}>Daily Practice Questions</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
+                            <Text style={[styles.statCount, { color: C.textPrimary }]}>
+                                {isLoading && !refreshing ? '...' : item.count}
+                            </Text>
+                            <Text style={[styles.statLabel, { color: C.textMuted }]}>{item.label}</Text>
+                        </Surface>
+                    ))}
                 </View>
-                <View style={{ height: 100 }} />
-            </View>
-        </ScrollView>
+
+                {/* Management Console */}
+                <View style={styles.contentSection}>
+                    <View style={styles.sectionHeader}>
+                        <Text style={[styles.sectionTitle, { color: C.textPrimary }]}>Management Console</Text>
+                        <View style={styles.accentLine} />
+                    </View>
+
+                    <View style={styles.gridContainer}>
+                        {gridCards.map((card) => (
+                            <Pressable
+                                key={card.route}
+                                style={styles.gridItem}
+                                onPress={() => navigation.navigate(card.route)}
+                                android_ripple={{ color: 'transparent' }}
+                            >
+                                <Surface
+                                    style={[
+                                        styles.minimalGridCard,
+                                        {
+                                            backgroundColor: C.card,
+                                            borderColor: C.border,
+                                        }
+                                    ]}
+                                    elevation={darkMode ? 1 : 2}
+                                >
+                                    <View style={[styles.iconCircle, { backgroundColor: card.iconBg }]}>
+                                        <IconButton icon={card.icon} iconColor={card.iconColor} size={28} />
+                                    </View>
+                                    <Text style={[styles.gridText, { color: C.textPrimary }]}>{card.label}</Text>
+                                </Surface>
+                            </Pressable>
+                        ))}
+                    </View>
+
+                    <View style={{ height: 100 }} />
+                </View>
+            </ScrollView>
+        </View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-    },
-    header: {
-        paddingTop: 60,
-        paddingBottom: 45,
-        paddingHorizontal: 20,
-        borderBottomLeftRadius: 35,
-        borderBottomRightRadius: 35,
-        elevation: 8,
-    },
-    headerTop: {
+    container: { flex: 1 },
+
+    topActionsRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        alignItems: 'flex-start',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        marginTop: 15,
+        marginBottom: 5,
     },
-    headerContent: {
-        flex: 1,
-    },
-    welcomeText: {
-        fontSize: 26,
-        fontWeight: 'bold',
-        color: '#fff',
-        letterSpacing: 0.5,
-    },
-    subText: {
-        fontSize: 14,
-        color: 'rgba(255, 255, 255, 0.8)',
-        marginTop: 2,
-    },
-    headerActions: {
+    badgeContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginTop: -5,
+        paddingRight: 14,
+        borderRadius: 14,
+        elevation: 1,
     },
-    themeToggleContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        borderRadius: 25,
-        paddingLeft: 2,
-        paddingRight: 8,
-        marginRight: 10,
-    },
+    badgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+    themeSwitchContainer: { flexDirection: 'row', alignItems: 'center' },
+
+    scrollView: { flex: 1 },
+
+    // Stats
     statsContainer: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         paddingHorizontal: 15,
-        marginTop: -30,
+        marginTop: 12,
     },
     statCard: {
         flex: 1,
         marginHorizontal: 5,
-        paddingVertical: 18,
-        alignItems: 'center',
-        borderRadius: 20,
-        elevation: 5,
-        backgroundColor: '#fff',
+        padding: 14,
+        borderRadius: 22,
+        alignItems: 'flex-start',
+        borderWidth: 1,
     },
-    statIconContainer: {
-        padding: 8,
-        borderRadius: 15,
+    statIconBox: {
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        justifyContent: 'center',
+        alignItems: 'center',
         marginBottom: 8,
     },
-    statCount: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        marginTop: 2,
-    },
-    statLabel: {
-        fontSize: 10,
-        color: '#999',
-        marginTop: 2,
-        textTransform: 'uppercase',
-        letterSpacing: 0.5,
-        textAlign: 'center',
-        fontWeight: '600',
-    },
-    sectionContainer: {
+    statCount: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
+    statLabel: { fontSize: 9, fontWeight: '700', textTransform: 'uppercase', marginTop: 3, letterSpacing: 0.5 },
+
+    // Content section
+    contentSection: { padding: 15, marginTop: 10 },
+    sectionHeader: { marginBottom: 20, paddingHorizontal: 5 },
+    sectionTitle: { fontSize: 18, fontWeight: '900', letterSpacing: 0.3 },
+    accentLine: { height: 3, width: 28, backgroundColor: '#FF7A00', borderRadius: 2, marginTop: 5 },
+
+    // Grid
+    gridContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+    gridItem: { width: '48%', marginBottom: 14, borderRadius: 24 },
+    minimalGridCard: {
         padding: 20,
-        marginTop: 15,
-    },
-    sectionTitle: {
-        fontSize: 22,
-        fontWeight: 'bold',
-        marginBottom: 20,
-        letterSpacing: 0.8,
-    },
-    gridContainer: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'space-between',
-    },
-    gridItem: {
-        width: '48%',
-        marginBottom: 15,
-        borderRadius: 25,
-        overflow: 'hidden',
-        elevation: 6,
-    },
-    gridGradient: {
-        padding: 15,
         alignItems: 'center',
         justifyContent: 'center',
-        height: 150,
+        height: 148,
+        borderRadius: 26,
+        borderWidth: 1,
     },
     iconCircle: {
-        backgroundColor: 'rgba(255, 255, 255, 0.25)',
-        borderRadius: 30,
-        width: 60,
-        height: 60,
+        borderRadius: 20,
+        width: 62,
+        height: 62,
         justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: 12,
+        marginBottom: 10,
     },
-    gridText: {
-        color: '#fff',
-        fontSize: 15,
-        fontWeight: 'bold',
-        textAlign: 'center',
-        letterSpacing: 0.5,
-    },
+    gridText: { fontSize: 13, fontWeight: '800', textAlign: 'center', letterSpacing: 0.2 },
 });
 
 export default AdminDashboard;
-

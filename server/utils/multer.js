@@ -1,22 +1,29 @@
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 const AppError = require('./appError');
 
-// --- Disk Storage (for Materials/Videos) ---
+// Ensure uploads directory exists
+const uploadDir = path.join(__dirname, '..', 'uploads');
+if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+// --- Disk Storage (for Materials/Videos/Images) ---
 const diskStorage = multer.diskStorage({
     destination: function (req, file, cb) {
-        cb(null, 'uploads/');
+        if (!fs.existsSync(uploadDir)) {
+            fs.mkdirSync(uploadDir, { recursive: true });
+        }
+        cb(null, uploadDir);
     },
     filename: function (req, file, cb) {
-        // Unique filename: fieldname-timestamp-random.ext
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
         cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
     }
 });
 
 const fileFilter = (req, file, cb) => {
-    // Determine allowed types based on route or generic check
-    // For now, allow images, videos, pdfs
     if (file.mimetype.startsWith('image') || file.mimetype.startsWith('video') || file.mimetype === 'application/pdf') {
         cb(null, true);
     } else {

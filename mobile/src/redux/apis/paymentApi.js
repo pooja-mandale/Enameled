@@ -15,9 +15,10 @@ export const paymentApi = createApi({
     }),
     endpoints: (builder) => ({
         createOrder: builder.mutation({
-            query: () => ({
+            query: (body) => ({
                 url: '/payment/create-order',
                 method: 'POST',
+                body,
             }),
         }),
         verifyPayment: builder.mutation({

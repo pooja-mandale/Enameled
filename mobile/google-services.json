@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "161243008804",
+    "project_id": "enamalproject",
+    "storage_bucket": "enamalproject.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:161243008804:android:62aa70102ae3de3b6c6db1",
+        "android_client_info": {
+          "package_name": "com.pushniotificationenamel"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBxRF9r_-BUKQB7MuztNSA4Lr2yoKB4qKo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

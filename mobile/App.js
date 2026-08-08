@@ -1,37 +1,44 @@
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Provider as ReduxProvider, useSelector } from 'react-redux';
+import { PersistGate } from 'redux-persist/integration/react';
 import {
     Provider as PaperProvider,
     IconButton
 } from 'react-native-paper';
 // import { usePreventScreenCapture } from 'expo-screen-capture';
-import { EnamalTheme, EnamalDarkTheme } from './src/theme/theme';
-import { store } from './src/redux/store';
+import { EnamelTheme, EnamelDarkTheme } from './src/theme/theme';
+import { store, persistor } from './src/redux/store';
 import { NavigationContainer, DefaultTheme as NavDefaultTheme, DarkTheme as NavDarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { View } from 'react-native';
+import { View, ActivityIndicator } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
 // Auth Screens
 import SplashScreen from './src/screens/SplashScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
+import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
+import VerifyOTPScreen from './src/screens/VerifyOTPScreen';
+import ResetPasswordScreen from './src/screens/ResetPasswordScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
-import PdfViewerScreen from './src/screens/PdfViewerScreen';
 import StudyMaterialViewer from './src/screens/StudyMaterialViewer';
 
 // Navigation
 import TabNavigator from './src/navigation/TabNavigator';
+import Sidebar from './src/components/Sidebar';
 
 // Student Screens
 import StudentChaptersScreen from './src/screens/StudentChaptersScreen';
-import StudentVolumesScreen from './src/screens/StudentVolumesScreen';
 import StudentMaterialsScreen from './src/screens/StudentMaterialsScreen';
 import StudentTestsScreen from './src/screens/StudentTestsScreen';
+import TestHierarchyScreen from './src/screens/TestHierarchyScreen';
 import TestScreen from './src/screens/TestScreen';
+import TestInstructionsScreen from './src/screens/TestInstructionsScreen';
 import TestResultScreen from './src/screens/TestResultScreen';
+import NewTestResultScreen from './src/screens/NewTestResultScreen';
+
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import MemesScreen from './src/screens/MemesScreen';
 import AttendanceScreen from './src/screens/AttendanceScreen';
@@ -39,12 +46,14 @@ import ChapterContentScreen from './src/screens/ChapterContentScreen';
 import ContactUsScreen from './src/screens/ContactUsScreen';
 import QuestionViewerScreen from './src/screens/QuestionViewerScreen';
 import BlogScreen from './src/screens/BlogScreen';
+import AboutUsScreen from './src/screens/AboutUsScreen';
+import MyActivityScreen from './src/screens/MyActivityScreen';
+import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 
 // Admin Screens
 import AdminDashboard from './src/admin/AdminDashboard';
 import SubjectsScreen from './src/admin/SubjectsScreen';
 import ChaptersScreen from './src/admin/ChaptersScreen';
-import AdminVolumesScreen from './src/admin/VolumesScreen';
 import MaterialsScreen from './src/admin/MaterialsScreen';
 import TestsScreen from './src/admin/TestsScreen';
 import QuestionsScreen from './src/admin/QuestionsScreen';
@@ -54,6 +63,8 @@ import DailyQuestionsScreen from './src/admin/DailyQuestionsScreen';
 import AdminPlannerScreen from './src/admin/AdminPlannerScreen';
 import AdminContactScreen from './src/admin/AdminContactScreen';
 import AdminAttendanceScreen from './src/admin/AdminAttendanceScreen';
+import AdminCarouselScreen from './src/admin/AdminCarouselScreen';
+import AdminMemesScreen from './src/admin/AdminMemesScreen';
 
 const Stack = createNativeStackNavigator();
 // --- NAVIGATION STACK & THEME WRAPPER ---
@@ -63,92 +74,92 @@ const AppContent = () => {
 
     // Accessing Dark Mode from Redux
     const darkMode = useSelector((state) => state.auth?.darkMode);
-    const theme = darkMode ? EnamalDarkTheme : EnamalTheme;
+    const theme = darkMode ? EnamelDarkTheme : EnamelTheme;
     const navTheme = darkMode ? NavDarkTheme : NavDefaultTheme;
+    const token = useSelector((state) => state.auth?.token);
+    const user = useSelector((state) => state.auth?.user);
+    const hasShownSplash = useSelector((state) => state.auth?.hasShownSplash);
+    const isAdmin = user?.role === 'admin' || user?.email === 'admin@gmail.com';
 
     return (
         <SafeAreaProvider>
             <PaperProvider theme={theme}>
-                <View style={{ flex: 1 }}>
+                <StatusBar style={darkMode ? 'light' : 'dark'} backgroundColor={darkMode ? '#0F1117' : 'transparent'} />
+                <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
                     <NavigationContainer theme={navTheme}>
-                        <Stack.Navigator initialRouteName="Splash">
-                            {/* Auth Flow */}
-                            <Stack.Screen name="Splash" component={SplashScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false, animation: 'fade' }} />
-                            <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false, animation: 'fade' }} />
+                        {token && <Sidebar />}
+                        <Stack.Navigator screenOptions={{ headerShown: false }}>
+                            {!hasShownSplash ? (
+                                <Stack.Screen name="Splash" component={SplashScreen} />
+                            ) : !token ? (
+                                <Stack.Group screenOptions={{ animation: 'fade' }}>
+                                    <Stack.Screen name="Login" component={LoginScreen} />
+                                    <Stack.Screen name="Register" component={RegisterScreen} />
+                                    <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+                                    <Stack.Screen name="VerifyOTP" component={VerifyOTPScreen} />
+                                    <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+                                </Stack.Group>
+                            ) : (
+                                <Stack.Group>
+                                    {/* Landing Page based on Role */}
+                                    {isAdmin ? (
+                                        <>
+                                            <Stack.Screen name="AdminDashboard" component={AdminDashboard} />
+                                            <Stack.Screen name="MainTabs" component={TabNavigator} options={{ animation: 'slide_from_right' }} />
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Stack.Screen name="MainTabs" component={TabNavigator} options={{ animation: 'slide_from_right' }} />
+                                            <Stack.Screen name="AdminDashboard" component={AdminDashboard} />
+                                        </>
+                                    )}
 
-                            {/* Student Flow */}
-                            <Stack.Screen name="MainTabs" component={TabNavigator} options={{ headerShown: false, animation: 'slide_from_right' }} />
-                            <Stack.Screen name="Profile" component={ProfileScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="StudentVolumes" component={StudentVolumesScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="StudentChapters" component={StudentChaptersScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="StudentMaterials" component={StudentMaterialsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="PdfViewer" component={PdfViewerScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="StudyMaterialViewer" component={StudyMaterialViewer} options={{ headerShown: false }} />
-                            <Stack.Screen name="StudentTests" component={StudentTestsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="ChapterContent" component={ChapterContentScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="ContactUs" component={ContactUsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="QuestionViewer" component={QuestionViewerScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="Blogs" component={BlogScreen} options={{ headerShown: false }} />
+                                    {/* Common App Screens */}
+                                    <Stack.Screen name="Profile" component={ProfileScreen} />
+                                    <Stack.Screen name="StudentChapters" component={StudentChaptersScreen} />
+                                    <Stack.Screen name="StudentMaterials" component={StudentMaterialsScreen} />
+                                    <Stack.Screen name="StudyMaterialViewer" component={StudyMaterialViewer} />
+                                    <Stack.Screen name="StudentTests" component={StudentTestsScreen} />
+                                    <Stack.Screen name="TestHierarchy" component={TestHierarchyScreen} />
+                                    <Stack.Screen name="ChapterContent" component={ChapterContentScreen} />
+                                    <Stack.Screen name="ContactUs" component={ContactUsScreen} />
+                                    <Stack.Screen name="QuestionViewer" component={QuestionViewerScreen} />
+                                    <Stack.Screen name="Blogs" component={BlogScreen} />
+                                    <Stack.Screen name="AboutUs" component={AboutUsScreen} />
+                                    <Stack.Screen name="MyActivity" component={MyActivityScreen} />
 
-                            {/* Admin Flow */}
-                            <Stack.Screen name="AdminDashboard" component={AdminDashboard} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminSubjects" component={SubjectsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminVolumes" component={AdminVolumesScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminChapters" component={ChaptersScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminMaterials" component={MaterialsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminTests" component={TestsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminQuestions" component={QuestionsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminUsers" component={UsersScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminReports" component={ReportsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminDailyQuestions" component={DailyQuestionsScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminPlanner" component={AdminPlannerScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminInquiries" component={AdminContactScreen} options={{ headerShown: false }} />
-                            <Stack.Screen name="AdminAttendance" component={AdminAttendanceScreen} options={{ headerShown: false }} />
-
-                            {/* Exam Mode (Full Screen) */}
-                            <Stack.Screen
-                                name="TestMode"
-                                component={TestScreen}
-                                options={{
-                                    headerShown: true,
-                                    title: 'Live Exam',
-                                    headerBackVisible: false,
-                                    animation: 'slide_from_bottom'
-                                }}
-                            />
-                            <Stack.Screen
-                                name="TestResult"
-                                component={TestResultScreen}
-                                options={{
-                                    headerShown: false,
-                                    animation: 'fade_from_bottom'
-                                }}
-                            />
-                            <Stack.Screen
-                                name="Subscription"
-                                component={SubscriptionScreen}
-                                options={{
-                                    headerShown: false,
-                                    animation: 'slide_from_bottom'
-                                }}
-                            />
-                            <Stack.Screen
-                                name="Memes"
-                                component={MemesScreen}
-                                options={{
-                                    headerShown: false,
-                                    animation: 'slide_from_bottom'
-                                }}
-                            />
-                            <Stack.Screen
-                                name="Attendance"
-                                component={AttendanceScreen}
-                                options={{
-                                    headerShown: false,
-                                    animation: 'slide_from_bottom'
-                                }}
-                            />
+                                    <Stack.Screen name="AdminSubjects" component={SubjectsScreen} />
+                                    <Stack.Screen name="AdminChapters" component={ChaptersScreen} />
+                                    <Stack.Screen name="AdminMaterials" component={MaterialsScreen} />
+                                    <Stack.Screen name="AdminTests" component={TestsScreen} />
+                                    <Stack.Screen name="AdminQuestions" component={QuestionsScreen} />
+                                    <Stack.Screen name="AdminUsers" component={UsersScreen} />
+                                    <Stack.Screen name="AdminReports" component={ReportsScreen} />
+                                    <Stack.Screen name="AdminDailyQuestions" component={DailyQuestionsScreen} />
+                                    <Stack.Screen name="AdminPlanner" component={AdminPlannerScreen} />
+                                    <Stack.Screen name="AdminInquiries" component={AdminContactScreen} />
+                                    <Stack.Screen name="AdminAttendance" component={AdminAttendanceScreen} />
+                                    <Stack.Screen name="AdminCarousel" component={AdminCarouselScreen} />
+                                    <Stack.Screen name="AdminMemes" component={AdminMemesScreen} />
+                                    <Stack.Screen name="TestInstructions" component={TestInstructionsScreen} />
+                                    <Stack.Screen
+                                        name="TestMode"
+                                        component={TestScreen}
+                                        options={{
+                                            headerShown: true,
+                                            title: 'Live Exam',
+                                            headerBackVisible: false,
+                                            animation: 'slide_from_bottom'
+                                        }}
+                                    />
+                                    <Stack.Screen name="TestResult" component={TestResultScreen} options={{ animation: 'fade_from_bottom' }} />
+                                    <Stack.Screen name="NewTestResult" component={NewTestResultScreen} options={{ animation: 'fade_from_bottom' }} />
+                                    <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ animation: 'slide_from_bottom' }} />
+                                    <Stack.Screen name="Memes" component={MemesScreen} options={{ animation: 'slide_from_bottom' }} />
+                                    <Stack.Screen name="Attendance" component={AttendanceScreen} options={{ animation: 'slide_from_bottom' }} />
+                                    <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+                                </Stack.Group>
+                            )}
                         </Stack.Navigator>
                     </NavigationContainer>
                 </View>
@@ -162,7 +173,18 @@ const AppContent = () => {
 export default function App() {
     return (
         <ReduxProvider store={store}>
-            <AppContent />
+            {/* PersistGate delays rendering until the persisted state is rehydrated.
+                The loading prop shows a blank screen (or spinner) while AsyncStorage loads. */}
+            <PersistGate
+                loading={
+                    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8F9FA' }}>
+                        <ActivityIndicator size="large" color="#007BFF" />
+                    </View>
+                }
+                persistor={persistor}
+            >
+                <AppContent />
+            </PersistGate>
         </ReduxProvider>
     );
 }

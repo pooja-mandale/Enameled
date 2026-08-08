@@ -3,6 +3,7 @@ import { View, StyleSheet, FlatList, Alert } from 'react-native';
 import { Text, FAB, Card, IconButton, Modal, Portal, TextInput, Button, ActivityIndicator } from 'react-native-paper';
 import { useGetVolumesBySubjectQuery, useCreateVolumeMutation, useDeleteVolumeMutation, useUpdateVolumeMutation } from '../redux/apis/contentApi';
 import { LinearGradient } from 'expo-linear-gradient';
+import { confirmAction } from '../utils/alertHelper';
 
 const AdminVolumesScreen = ({ route, navigation }) => {
     const { subjectId, subjectName } = route.params || {};
@@ -74,10 +75,11 @@ const AdminVolumesScreen = ({ route, navigation }) => {
     };
 
     const handleDelete = (id) => {
-        Alert.alert("Delete Volume", "Are you sure? This will affect chapters in it.", [
-            { text: "Cancel", style: "cancel" },
-            { text: "Delete", style: "destructive", onPress: () => deleteVolume(id) }
-        ]);
+        confirmAction(
+            "Delete Volume",
+            "Are you sure? This will affect chapters in it.",
+            () => deleteVolume(id)
+        );
     };
 
     if (isLoading) return <ActivityIndicator style={{ flex: 1 }} size="large" color="#007BFF" />;

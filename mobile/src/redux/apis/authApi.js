@@ -1,42 +1,78 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { getBaseUrl } from '../../utils/config';
+import { logout } from '../slices/authSlice';
 
+// ─── Base query with automatic 401 → logout handling ─────────────────────────
+const rawBaseQuery = fetchBaseQuery({
+    baseUrl: getBaseUrl(),
+    prepareHeaders: (headers, { getState }) => {
+        const token = getState().auth?.token;
+        if (token) headers.set('authorization', `Bearer ${token}`);
+        return headers;
+    },
+});
 
+/**
+ * Wraps the base query so that any 401 Unauthorized response
+ * automatically clears the stored credentials and forces the
+ * user back to the Login screen (handled by App.js token check).
+ */
+const baseQueryWithReauth = async (args, api, extraOptions) => {
+    const result = await rawBaseQuery(args, api, extraOptions);
+    if (result?.error?.status === 401) {
+        // Token is expired or invalid — log the user out
+        api.dispatch(logout());
+    }
+    return result;
+};
 
 export const authApi = createApi({
     reducerPath: 'authApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: getBaseUrl(),
-        prepareHeaders: (headers, { getState }) => {
-            // If you store the token in your redux state, grab it here
-            // const token = getState().auth.token;
-            // if (token) headers.set('authorization', `Bearer ${token}`);
-            return headers;
-        },
-    }),
+    baseQuery: baseQueryWithReauth,
     endpoints: (builder) => ({
         login: builder.mutation({
             query: (credentials) => ({
-                url: '/auth/login', // Corrected to match server route
+                url: '/auth/login',
                 method: 'POST',
                 body: credentials,
             }),
         }),
         register: builder.mutation({
             query: (userData) => ({
-                url: '/auth/signup', // Corrected to match server route
+                url: '/auth/signup',
                 method: 'POST',
                 body: userData,
             }),
         }),
-        sendOTP: builder.mutation({
-            query: (phoneNumber) => ({
-                url: '/auth/send-otp',
+        forgotPassword: builder.mutation({
+            query: (body) => ({
+                url: '/auth/forgot-password',
                 method: 'POST',
-                body: { phoneNumber },
+                body,
+            }),
+        }),
+        verifyResetOTP: builder.mutation({
+            query: (body) => ({
+                url: '/auth/verifyResetOTP',
+                method: 'POST',
+                body,
+            }),
+        }),
+        resetPassword: builder.mutation({
+            query: (body) => ({
+                url: '/auth/reset-password',
+                method: 'POST',
+                body,
             }),
         }),
     }),
 });
 
-export const { useLoginMutation, useRegisterMutation, useSendOTPMutation } = authApi;
+export const {
+    useLoginMutation,
+    useRegisterMutation,
+    useForgotPasswordMutation,
+    useVerifyResetOTPMutation,
+    useResetPasswordMutation,
+} = authApi;
+

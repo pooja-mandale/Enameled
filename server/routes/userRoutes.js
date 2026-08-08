@@ -11,7 +11,7 @@ router.use(authController.protect);
 router.patch('/updateMe', uploadMemory.single('avatar'), userController.updateMe);
 
 router.get('/attendance/questions', userController.getAttendanceQuestions);
-router.post('/attendance', userController.markAttendance);
+router.post(['/attendance', '/attendance/mark'], userController.markAttendance);
 
 // Admin only routes
 router.use(authController.restrictTo('admin'));

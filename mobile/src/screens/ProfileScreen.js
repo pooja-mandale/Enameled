@@ -1,274 +1,336 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, Alert, Switch, TouchableOpacity, Image, ActionSheetIOS, Platform } from 'react-native';
-import { Button, Avatar, Title, Caption, List, Divider, Text, TouchableRipple, useTheme, TextInput, IconButton, Portal, Dialog, Paragraph, Surface, ActivityIndicator } from 'react-native-paper';
+import {
+    View, StyleSheet, ScrollView, Alert, Switch,
+    TouchableOpacity, Image, Platform
+} from 'react-native';
+import {
+    Avatar, Divider, Text, useTheme, TextInput,
+    IconButton, Portal, Dialog, Paragraph, Surface,
+    ActivityIndicator, Button
+} from 'react-native-paper';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout, setCredentials, setTheme } from '../redux/slices/authSlice';
-import { useUpdateMeMutation } from '../redux/apis/userApi';
+import { useUpdateMeMutation, useUpdatePasswordMutation } from '../redux/apis/userApi';
 import { LinearGradient } from 'expo-linear-gradient';
-import BrandHeader from '../components/BrandHeader';
+import { getServerUrl } from '../utils/config';
 import * as ImagePicker from 'expo-image-picker';
+import Animated, { FadeInDown, FadeInUp, ZoomIn, Layout } from 'react-native-reanimated';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const ProfileScreen = ({ navigation }) => {
     const theme = useTheme();
+    const C = theme.colors;
     const dispatch = useDispatch();
+    const insets = useSafeAreaInsets();
     const { user, darkMode, token } = useSelector((state) => state.auth);
 
-    // States
     const [isEditing, setIsEditing] = useState(false);
     const [editName, setEditName] = useState(user?.name || '');
     const [uploading, setUploading] = useState(false);
     const [helpVisible, setHelpVisible] = useState(false);
-
     const [updateMe, { isLoading: isUpdating }] = useUpdateMeMutation();
+    const [updatePassword, { isLoading: isPassUpdating }] = useUpdatePasswordMutation();
+
+    const [passwordVisible, setPasswordVisible] = useState(false);
+    const [passwordData, setPasswordData] = useState({ currentPassword: '', password: '', passwordConfirm: '' });
+    const [secureEntries, setSecureEntries] = useState({ current: true, new: true, confirm: true });
 
     const handleLogout = () => {
-        Alert.alert(
-            "Logout",
-            "Are you sure you want to logout?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Logout",
-                    style: "destructive",
-                    onPress: () => {
-                        dispatch(logout());
-                        navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-                    }
-                }
-            ]
-        );
+        if (Platform.OS === 'web') {
+            if (window.confirm('Logout? Leaving so soon?')) {
+                dispatch(logout());
+            }
+        } else {
+            Alert.alert('Logout', 'Leaving so soon?', [
+                { text: 'Stay', style: 'cancel' },
+                { text: 'Logout', style: 'destructive', onPress: () => dispatch(logout()) },
+            ]);
+        }
     };
 
-    const toggleTheme = () => {
-        dispatch(setTheme(!darkMode));
+    const resolveImageUrl = (path) => {
+        if (!path) return null;
+        if (path.startsWith('http')) return path;
+        const cleanPath = path.replace(/\\/g, '/').replace(/^\//, '');
+        const baseUrl = getServerUrl();
+        return baseUrl.endsWith('/') ? `${baseUrl}${cleanPath}` : `${baseUrl}/${cleanPath}`;
     };
 
     const pickImage = async () => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (status !== 'granted') {
-            Alert.alert('Permission Denied', 'Sorry, we need camera roll permissions to make this work!');
-            return;
-        }
-
-        let result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.5,
+        if (status !== 'granted') return Alert.alert('Permission Denied', 'Allow access to gallery to change photo.');
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true, aspect: [1, 1], quality: 0.5,
         });
-
-        if (!result.canceled) {
-            handleImageUpload(result.assets[0]);
-        }
+        if (!result.canceled) handleImageUpload(result.assets[0]);
     };
 
     const handleImageUpload = async (imageAsset) => {
         setUploading(true);
         try {
             const formData = new FormData();
-            formData.append('avatar', {
-                uri: imageAsset.uri,
-                type: 'image/jpeg',
-                name: 'profile.jpg',
-            });
+            const uri = imageAsset.uri;
+            const name = imageAsset.fileName || uri.split('/').pop() || 'profile_image.jpg';
+            const type = imageAsset.mimeType || `image/${name.split('.').pop()}`;
 
+            formData.append('avatar', {
+                uri: Platform.OS === 'android' ? uri : uri.replace('file://', ''),
+                type,
+                name: name
+            });
             const result = await updateMe(formData).unwrap();
-            dispatch(setCredentials({ user: result.data.user, token: token }));
-            Alert.alert("Success", "Profile picture updated!");
+            dispatch(setCredentials({ user: result.data.user, token }));
         } catch (err) {
-            console.error("Upload failed details:", JSON.stringify(err));
-            Alert.alert("Error", "Failed to upload image. Please try again.");
-        } finally {
-            setUploading(false);
-        }
+            const errMsg = err?.data?.message || err?.message || JSON.stringify(err) || 'Server could not process image.';
+            Alert.alert('Upload Error', errMsg);
+        } finally { setUploading(false); }
     };
 
     const handleSaveProfile = async () => {
         if (!editName.trim()) return;
         try {
             const result = await updateMe({ name: editName }).unwrap();
-            dispatch(setCredentials({ user: result.data.user, token: token }));
+            dispatch(setCredentials({ user: result.data.user, token }));
             setIsEditing(false);
-            Alert.alert("Success", "Profile updated!");
+        } catch { Alert.alert('Error', 'Update failed.'); }
+    };
+
+    const handleUpdatePassword = async () => {
+        const { currentPassword, password, passwordConfirm } = passwordData;
+        if (!currentPassword || !password || !passwordConfirm) {
+            return Alert.alert('Error', 'Please fill all password fields.');
+        }
+        if (password !== passwordConfirm) {
+            return Alert.alert('Error', 'New passwords do not match.');
+        }
+
+        try {
+            const payload = {
+                passwordCurrent: currentPassword,
+                password: password,
+                passwordConfirm: passwordConfirm
+            };
+            console.log('Update Password Payload:', payload);
+            await updatePassword(payload).unwrap();
+
+            Alert.alert('Success', 'Password updated successfully!');
+            setPasswordVisible(false);
+            setPasswordData({ currentPassword: '', password: '', passwordConfirm: '' });
         } catch (err) {
-            console.error("Update failed", err);
-            Alert.alert("Error", "Failed to update profile.");
+            console.error('Password Update Error:', err);
+            const msg = err?.data?.message || 'Failed to update password. Ensure your current password is correct.';
+            Alert.alert('Error', msg);
         }
     };
 
     return (
-        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-            <View style={styles.headerContainer}>
+        <View style={[styles.container, { backgroundColor: C.background }]}>
+            <StatusBar style={darkMode ? 'light' : 'dark'} />
+
+            {/* Header */}
+            <Animated.View entering={FadeInUp.duration(500)} style={styles.headerWrapper}>
                 <LinearGradient
-                    colors={['#007BFF', '#0056b3']}
-                    style={styles.gradientHeader}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
+                    colors={['#4158D0', '#C850C0']}
+                    style={[styles.headerGradient, { paddingTop: Math.max(insets.top, 20) }]}
+                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
                 >
-                    <View style={styles.topBar}>
-                        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerIconCircle}>
-                            <IconButton icon="arrow-left" iconColor="#fff" size={24} style={{ margin: 0 }} />
+                    <View style={styles.topNav}>
+                        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.navCircle}>
+                            <IconButton icon="chevron-left" iconColor="#fff" size={26} style={{ margin: 0 }} />
                         </TouchableOpacity>
-                        <Text style={styles.immersiveTitle}>My Profile</Text>
-                        <TouchableOpacity onPress={handleLogout} style={styles.headerIconCircle}>
-                            <IconButton icon="logout" iconColor="#fff" size={24} style={{ margin: 0 }} />
+                        <Text style={styles.headerTitle}>My Profile</Text>
+                        <TouchableOpacity onPress={handleLogout} style={styles.navCircle}>
+                            <IconButton icon="logout-variant" iconColor="#fff" size={22} style={{ margin: 0 }} />
                         </TouchableOpacity>
                     </View>
                 </LinearGradient>
-            </View>
+            </Animated.View>
 
-            <ScrollView
-                style={styles.scrollView}
-                contentContainerStyle={{ paddingBottom: 100 }}
-                showsVerticalScrollIndicator={false}
-            >
-                {/* Profile Avatar Section (Overlapping Header) */}
-                <View style={styles.avatarOverlapSection}>
+            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+
+                {/* Avatar */}
+                <Animated.View entering={ZoomIn.delay(200)} style={styles.avatarSection}>
                     <View style={styles.avatarWrapper}>
-                        <Surface style={styles.avatarMain} elevation={8}>
+                        <Surface style={[styles.avatarSurface, { borderColor: C.card }]} elevation={6}>
                             {user?.avatar ? (
-                                <Image source={{ uri: user.avatar }} style={styles.profileImg} />
+                                <Image source={{ uri: resolveImageUrl(user.avatar) }} style={styles.profileImg} />
                             ) : (
-                                <Avatar.Text
-                                    size={110}
-                                    label={user?.name ? user.name.substring(0, 2).toUpperCase() : "U"}
-                                    style={{ backgroundColor: '#007BFF' }}
-                                    color="#fff"
-                                />
+                                <Avatar.Text size={110} label={user?.name?.[0] || 'U'} style={{ backgroundColor: '#4158D0' }} />
                             )}
-                            {uploading && (
-                                <View style={styles.uploadOverlay}>
-                                    <ActivityIndicator color="#fff" />
-                                </View>
-                            )}
+                            {uploading && <View style={styles.loaderOverlay}><ActivityIndicator color="#fff" /></View>}
                         </Surface>
-                        <TouchableOpacity style={styles.cameraBtn} onPress={pickImage} disabled={uploading}>
-                            <IconButton icon="camera" iconColor="#fff" size={20} />
+                        <TouchableOpacity style={styles.cameraPill} onPress={pickImage}>
+                            <IconButton icon="camera-outline" iconColor="#fff" size={18} style={{ margin: 0 }} />
                         </TouchableOpacity>
                     </View>
 
                     {isEditing ? (
-                        <View style={styles.editForm}>
+                        <View style={[styles.editContainer, { backgroundColor: C.card }]}>
                             <TextInput
-                                value={editName}
-                                onChangeText={setEditName}
-                                mode="outlined"
-                                style={styles.editInput}
-                                outlineColor="#007BFF"
-                                activeOutlineColor="#007BFF"
-                                label="Display Name"
+                                value={editName} onChangeText={setEditName}
+                                mode="outlined" style={{ backgroundColor: C.card, marginBottom: 10 }}
+                                outlineStyle={{ borderRadius: 14 }} label="Full Name"
+                                activeOutlineColor={C.primary} outlineColor={C.border}
                             />
-                            <View style={styles.editActions}>
-                                <TouchableOpacity style={styles.mainUpdateBtn} onPress={handleSaveProfile} disabled={isUpdating}>
-                                    <LinearGradient colors={['#007BFF', '#0056b3']} style={styles.btnGradient}>
-                                        {isUpdating ? <ActivityIndicator color="#fff" /> : <Text style={styles.updateBtnText}>Save Changes</Text>}
-                                    </LinearGradient>
-                                </TouchableOpacity>
-                                <TouchableOpacity onPress={() => setIsEditing(false)} style={styles.cancelBtnText}>
-                                    <Text style={{ color: '#666', fontWeight: '600' }}>Cancel</Text>
-                                </TouchableOpacity>
+                            <View style={styles.editActionRow}>
+                                <Button mode="contained" onPress={handleSaveProfile} loading={isUpdating} style={styles.saveBtn}>Save</Button>
+                                <Button mode="text" onPress={() => setIsEditing(false)} textColor={C.textSecondary}>Cancel</Button>
                             </View>
                         </View>
                     ) : (
-                        <View style={styles.userNameContainer}>
-                            <Text style={[styles.name, { color: theme.colors.onSurface }]}>{user?.name}</Text>
-                            <Text style={styles.email}>{user?.email}</Text>
+                        <View style={{ alignItems: 'center' }}>
+                            <Text style={[styles.userName, { color: C.textPrimary }]}>{user?.name}</Text>
+                            <Text style={[styles.userEmail, { color: C.textSecondary }]}>{user?.email}</Text>
                             {user?.isPaid && (
-                                <Surface style={styles.premiumBadge} elevation={0}>
-                                    <IconButton icon="crown" iconColor="#FFD700" size={14} style={{ margin: 0 }} />
-                                    <Text style={styles.premiumText}>PLATINUM MEMBER</Text>
+                                <Surface style={[styles.premiumPill, { backgroundColor: '#FFFBEB' }]} elevation={1}>
+                                    <IconButton icon="crown" iconColor="#F59E0B" size={14} style={{ margin: 0 }} />
+                                    <Text style={styles.premiumLabel}>PLATINUM USER</Text>
                                 </Surface>
                             )}
                         </View>
                     )}
-                </View>
+                </Animated.View>
 
-                {/* Account Settings */}
-                <View style={styles.section}>
-                    <Text style={[styles.sectionTitle, { color: theme.colors.primary }]}>ACCOUNT SETTINGS</Text>
-                    <Surface style={[styles.settingsCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
-                        <List.Item
-                            title="Edit Name"
-                            description="Change your display name"
-                            left={props => <List.Icon {...props} icon="account-edit-outline" color={theme.colors.primary} />}
-                            right={props => <List.Icon {...props} icon="chevron-right" />}
+                {/* General Settings */}
+                <Animated.View entering={FadeInDown.delay(300)} layout={Layout.springify()}>
+                    <Text style={[styles.sectionHeading, { color: C.textMuted }]}>GENERAL SETTINGS</Text>
+                    <Surface style={[styles.settingsCard, { backgroundColor: C.card }]} elevation={2}>
+
+                        <SettingItem
+                            icon="account-edit-outline" title="Edit Profile"
+                            subtitle="Name and photo" iconBg={C.iconBg}
+                            titleColor={C.textPrimary} subColor={C.textMuted}
                             onPress={() => setIsEditing(true)}
                         />
-                        <Divider style={styles.divider} />
-                        <List.Item
-                            title="Email Address"
-                            description={user?.email}
-                            left={props => <List.Icon {...props} icon="email-outline" color={theme.colors.primary} />}
+                        <Divider style={{ backgroundColor: C.divider }} />
+
+                        <SettingItem
+                            icon="moon-waning-crescent"
+                            title={darkMode ? 'Dark Mode  On' : 'Dark Mode  Off'}
+                            subtitle={darkMode ? 'Switch to light appearance' : 'Reduce eye strain'}
+                            iconBg={darkMode ? '#1E1B4B' : C.iconBg}
+                            titleColor={C.textPrimary} subColor={C.textMuted}
+                            right={
+                                <Switch
+                                    value={darkMode}
+                                    onValueChange={() => dispatch(setTheme(!darkMode))}
+                                    trackColor={{ false: C.border, true: '#4158D0' }}
+                                    thumbColor={darkMode ? '#C850C0' : '#fff'}
+                                />
+                            }
                         />
-                        <Divider style={styles.divider} />
-                        <List.Item
-                            title="Phone Number"
-                            description={user?.phoneNumber || "Not provided"}
-                            left={props => <List.Icon {...props} icon="phone-outline" color={theme.colors.primary} />}
+                        <Divider style={{ backgroundColor: C.divider }} />
+
+                        <SettingItem
+                            icon="lock-reset" title="Change Password"
+                            subtitle="Security and privacy" iconBg={C.iconBg}
+                            titleColor={C.textPrimary} subColor={C.textMuted}
+                            onPress={() => setPasswordVisible(true)}
+                            right={<IconButton icon="chevron-right" iconColor={C.textMuted} />}
+                        />
+                        <Divider style={{ backgroundColor: C.divider }} />
+
+                        <SettingItem
+                            icon="history" title="My Activity"
+                            subtitle="View your daily progress" iconBg={C.iconBg}
+                            titleColor={C.textPrimary} subColor={C.textMuted}
+                            onPress={() => navigation.navigate('MyActivity')}
+                            right={<IconButton icon="chevron-right" iconColor={C.textMuted} />}
+                        />
+                        <Divider style={{ backgroundColor: C.divider }} />
+
+                        <SettingItem
+                            icon="logout-variant" title="Sign Out"
+                            subtitle="Securely exit your account"
+                            iconBg="#FFF0F0" titleColor={C.textPrimary}
+                            subColor={C.textMuted} onPress={handleLogout}
+                            right={<IconButton icon="power" iconColor="#EF4444" />}
                         />
                     </Surface>
-                </View>
+                </Animated.View>
 
-                {/* Preferences */}
-                <View style={styles.section}>
-                    <Text style={[styles.sectionTitle, { color: theme.colors.primary }]}>PREFERENCES</Text>
-                    <Surface style={[styles.settingsCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
-                        <List.Item
-                            title="Dark Theme"
-                            description="Toggle app appearance"
-                            left={props => <List.Icon {...props} icon="moon-waning-crescent" color={theme.colors.primary} />}
-                            right={() => <Switch value={darkMode} onValueChange={toggleTheme} color={theme.colors.primary} />}
-                        />
-                        <Divider style={styles.divider} />
-                        <List.Item
-                            title="Help Center"
-                            description="FAQs and common questions"
-                            left={props => <List.Icon {...props} icon="help-circle-outline" color={theme.colors.primary} />}
-                            onPress={() => setHelpVisible(true)}
-                        />
-                    </Surface>
-                </View>
-
-                {/* Subscription Status */}
-                <View style={[styles.section]}>
+                {/* Subscription Card */}
+                <Animated.View entering={FadeInDown.delay(500)} layout={Layout.springify()} style={{ marginTop: 22 }}>
                     <LinearGradient
-                        colors={user?.isPaid ? ['#28A745', '#218838'] : ['#6c757d', '#495057']}
+                        colors={user?.isPaid ? ['#10B981', '#059669'] : ['#4158D0', '#C850C0']}
                         style={styles.subCard}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
+                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                     >
-                        <View style={styles.subContent}>
+                        <View style={styles.subInfo}>
                             <View>
-                                <Text style={styles.subLabel}>Current Plan</Text>
-                                <Text style={styles.subValue}>{user?.isPaid ? "Platinum Access" : "Standard Student"}</Text>
+                                <Text style={styles.subStatus}>Current Status</Text>
+                                <Text style={styles.subName}>{user?.isPaid ? 'Platinum Active' : 'Free Plan'}</Text>
                             </View>
-                            <IconButton icon="shield-check" iconColor="#fff" size={40} />
+                            <IconButton icon="shield-check-outline" iconColor="rgba(255,255,255,0.6)" size={44} />
                         </View>
                         {!user?.isPaid && (
-                            <Button
-                                mode="contained"
-                                style={styles.upgradeBtn}
-                                buttonColor="#fff"
-                                textColor="#007BFF"
-                                onPress={() => navigation.navigate('Subscription')}
-                            >
-                                Get Platinum
-                            </Button>
+                            <TouchableOpacity style={styles.upgradeAction} onPress={() => navigation.navigate('Subscription')}>
+                                <Text style={styles.upgradeText}>🚀 Unlock Full Access</Text>
+                                <IconButton icon="arrow-right" iconColor="#4158D0" size={18} />
+                            </TouchableOpacity>
                         )}
                     </LinearGradient>
-                </View>
+                </Animated.View>
 
-                <Text style={styles.version}>Enamal App Version 1.5.0</Text>
+                {/* Footer */}
+                <Animated.View entering={FadeInDown.delay(700)} style={styles.footerArea}>
+                    <TouchableOpacity onPress={() => setHelpVisible(true)} style={styles.helpLink}>
+                        <IconButton icon="help-circle-outline" iconColor={C.textMuted} size={20} />
+                        <Text style={[styles.helpText, { color: C.textSecondary }]}>Need Help?</Text>
+                    </TouchableOpacity>
+                    <Text style={[styles.versionText, { color: C.textMuted }]}>Enamel • Version 1.5.0</Text>
+                </Animated.View>
             </ScrollView>
 
             <Portal>
-                <Dialog visible={helpVisible} onDismiss={() => setHelpVisible(false)} style={{ backgroundColor: theme.colors.surface, borderRadius: 20 }}>
-                    <Dialog.Title style={{ color: theme.colors.primary }}>Help Center</Dialog.Title>
+                <Dialog visible={helpVisible} onDismiss={() => setHelpVisible(false)}
+                    style={[styles.dialog, { backgroundColor: C.card }]}>
+                    <Dialog.Title style={{ color: C.textPrimary }}>Support Center</Dialog.Title>
                     <Dialog.Content>
-                        <Paragraph>If you have any issues with your profile or subscription, please contact us via the sidebar. We are here to help!</Paragraph>
+                        <Paragraph style={{ color: C.textSecondary }}>
+                            If you encounter issues with payments or course access, reach out to support@enamal.app.
+                        </Paragraph>
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setHelpVisible(false)}>Got it</Button>
+                        <Button onPress={() => setHelpVisible(false)} textColor={C.primary}>Got it</Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* Password Dialog */}
+                <Dialog visible={passwordVisible} onDismiss={() => setPasswordVisible(false)}
+                    style={[styles.dialog, { backgroundColor: C.card }]}>
+                    <Dialog.Title style={{ color: C.textPrimary }}>Change Password</Dialog.Title>
+                    <Dialog.Content>
+                        <TextInput
+                            label="Current Password"
+                            value={passwordData.currentPassword}
+                            onChangeText={(t) => setPasswordData({ ...passwordData, currentPassword: t })}
+                            mode="outlined" style={styles.dialogInput}
+                            secureTextEntry={secureEntries.current}
+                            right={<TextInput.Icon icon={secureEntries.current ? "eye" : "eye-off"} onPress={() => setSecureEntries({ ...secureEntries, current: !secureEntries.current })} />}
+                        />
+                        <TextInput
+                            label="New Password"
+                            value={passwordData.password}
+                            onChangeText={(t) => setPasswordData({ ...passwordData, password: t })}
+                            mode="outlined" style={styles.dialogInput}
+                            secureTextEntry={secureEntries.new}
+                            right={<TextInput.Icon icon={secureEntries.new ? "eye" : "eye-off"} onPress={() => setSecureEntries({ ...secureEntries, new: !secureEntries.new })} />}
+                        />
+                        <TextInput
+                            label="Confirm New Password"
+                            value={passwordData.passwordConfirm}
+                            onChangeText={(t) => setPasswordData({ ...passwordData, passwordConfirm: t })}
+                            mode="outlined" style={styles.dialogInput}
+                            secureTextEntry={secureEntries.confirm}
+                            right={<TextInput.Icon icon={secureEntries.confirm ? "eye" : "eye-off"} onPress={() => setSecureEntries({ ...secureEntries, confirm: !secureEntries.confirm })} />}
+                        />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setPasswordVisible(false)} textColor={C.textSecondary}>Cancel</Button>
+                        <Button onPress={handleUpdatePassword} loading={isPassUpdating} mode="contained" style={{ borderRadius: 10 }}>Update</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
@@ -276,215 +338,80 @@ const ProfileScreen = ({ navigation }) => {
     );
 };
 
+// ─── Setting Row Component ─────────────────────────────────────────────────────
+const SettingItem = ({ icon, title, subtitle, onPress, right, iconBg, titleColor, subColor }) => (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.settingItem}>
+        <View style={[styles.settingIconBox, { backgroundColor: iconBg || '#EEF2FF' }]}>
+            <IconButton icon={icon} iconColor="#4158D0" size={22} style={{ margin: 0 }} />
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={[styles.settingTitle, { color: titleColor }]}>{title}</Text>
+            <Text style={[styles.settingSub, { color: subColor }]}>{subtitle}</Text>
+        </View>
+        {right}
+    </TouchableOpacity>
+);
+
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    headerContainer: {
-        height: 180,
+
+    // Header
+    headerWrapper: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: -1 },
+    headerGradient: { paddingBottom: 24, paddingHorizontal: 20, borderBottomLeftRadius: 40, borderBottomRightRadius: 40 },
+    topNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+    navCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
+    headerTitle: { color: '#fff', fontSize: 18, fontWeight: '800', letterSpacing: 0.5 },
+
+    scrollContent: { paddingHorizontal: 20, paddingTop: 120, paddingBottom: 60 },
+
+    // Avatar section
+    avatarSection: { alignItems: 'center', marginBottom: 32 },
+    avatarWrapper: { position: 'relative', marginBottom: 16 },
+    avatarSurface: { width: 120, height: 120, borderRadius: 60, overflow: 'hidden', borderWidth: 4 },
+    profileImg: { width: '100%', height: '100%' },
+    cameraPill: {
+        position: 'absolute', bottom: 2, right: 2,
+        backgroundColor: '#4158D0', borderRadius: 20,
+        elevation: 4, borderWidth: 3, borderColor: '#fff',
+        width: 38, height: 38, justifyContent: 'center', alignItems: 'center',
     },
-    gradientHeader: {
-        flex: 1,
-        paddingTop: Platform.OS === 'ios' ? 50 : 30,
-        paddingHorizontal: 20,
-        borderBottomLeftRadius: 35,
-        borderBottomRightRadius: 35,
+    loaderOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' },
+
+    userName: { fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
+    userEmail: { fontSize: 14, fontWeight: '500', marginBottom: 12 },
+    premiumPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+    premiumLabel: { fontSize: 10, fontWeight: '900', color: '#B45309', marginRight: 4 },
+
+    editContainer: { width: '100%', padding: 16, borderRadius: 22, marginTop: 8 },
+    editActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+    saveBtn: { borderRadius: 12 },
+
+    // Settings card
+    sectionHeading: { fontSize: 11, fontWeight: '800', marginLeft: 4, marginBottom: 10, letterSpacing: 1.8 },
+    settingsCard: { borderRadius: 24, paddingVertical: 6 },
+    settingItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16 },
+    settingIconBox: { width: 44, height: 44, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+    settingTitle: { fontSize: 15, fontWeight: '700' },
+    settingSub: { fontSize: 12, marginTop: 1 },
+
+    // Subscription card
+    subCard: { padding: 22, borderRadius: 28, elevation: 8 },
+    subInfo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    subStatus: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '700' },
+    subName: { color: '#fff', fontSize: 22, fontWeight: '900', marginTop: 2 },
+    upgradeAction: {
+        marginTop: 16, backgroundColor: '#fff', borderRadius: 16,
+        flexDirection: 'row', alignItems: 'center', paddingLeft: 16, alignSelf: 'flex-start',
     },
-    topBar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginTop: 10,
-    },
-    headerIconCircle: {
-        width: 42,
-        height: 42,
-        borderRadius: 21,
-        backgroundColor: 'rgba(255,255,255,0.25)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    immersiveTitle: {
-        color: '#fff',
-        fontSize: 20,
-        fontWeight: 'bold',
-        letterSpacing: 0.5,
-    },
-    scrollView: {
-        flex: 1,
-        marginTop: -60,
-    },
-    avatarOverlapSection: {
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        marginBottom: 20,
-    },
-    avatarWrapper: {
-        position: 'relative',
-        marginBottom: 15,
-    },
-    avatarMain: {
-        width: 120,
-        height: 120,
-        borderRadius: 60,
-        borderWidth: 5,
-        borderColor: '#fff',
-        overflow: 'hidden',
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#F8F9FA',
-    },
-    profileImg: {
-        width: '100%',
-        height: '100%',
-    },
-    uploadOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    cameraBtn: {
-        position: 'absolute',
-        bottom: 5,
-        right: 0,
-        backgroundColor: '#007BFF',
-        borderRadius: 20,
-        width: 38,
-        height: 38,
-        borderWidth: 3,
-        borderColor: '#fff',
-        justifyContent: 'center',
-        alignItems: 'center',
-        elevation: 5,
-    },
-    userNameContainer: {
-        alignItems: 'center',
-    },
-    name: {
-        fontSize: 26,
-        fontWeight: '900',
-        marginBottom: 4,
-        letterSpacing: -0.5,
-    },
-    email: {
-        fontSize: 14,
-        color: '#666',
-        marginBottom: 12,
-    },
-    premiumBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#FFF8E1',
-        paddingHorizontal: 15,
-        paddingVertical: 5,
-        borderRadius: 20,
-        borderWidth: 1,
-        borderColor: '#FFE082',
-    },
-    premiumText: {
-        fontSize: 11,
-        fontWeight: 'bold',
-        color: '#FF8F00',
-        letterSpacing: 0.8,
-    },
-    section: {
-        paddingHorizontal: 20,
-        marginBottom: 30,
-    },
-    sectionTitle: {
-        fontSize: 13,
-        fontWeight: '800',
-        marginBottom: 12,
-        marginLeft: 5,
-        letterSpacing: 1.5,
-        opacity: 0.7,
-    },
-    settingsCard: {
-        borderRadius: 25,
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: '#f0f0f0',
-    },
-    divider: {
-        marginHorizontal: 20,
-        height: 0.8,
-        backgroundColor: '#F0F0F0',
-    },
-    editForm: {
-        width: '100%',
-        alignItems: 'center',
-        backgroundColor: '#fff',
-        padding: 20,
-        borderRadius: 25,
-        elevation: 4,
-    },
-    editInput: {
-        width: '100%',
-        backgroundColor: '#fff',
-        marginBottom: 15,
-    },
-    editActions: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        width: '100%',
-        justifyContent: 'space-between',
-    },
-    mainUpdateBtn: {
-        flex: 1,
-        height: 50,
-        borderRadius: 15,
-        overflow: 'hidden',
-        marginRight: 15,
-    },
-    btnGradient: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    updateBtnText: {
-        color: '#fff',
-        fontWeight: 'bold',
-        fontSize: 16,
-    },
-    cancelBtnText: {
-        paddingHorizontal: 15,
-    },
-    subCard: {
-        padding: 25,
-        borderRadius: 30,
-        elevation: 6,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 10,
-    },
-    subContent: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-    },
-    subLabel: {
-        color: 'rgba(255,255,255,0.8)',
-        fontSize: 13,
-        fontWeight: 'bold',
-        marginBottom: 4,
-    },
-    subValue: {
-        color: '#fff',
-        fontSize: 22,
-        fontWeight: '900',
-    },
-    upgradeBtn: {
-        marginTop: 20,
-        borderRadius: 20,
-        height: 48,
-    },
-    version: {
-        textAlign: 'center',
-        opacity: 0.4,
-        fontSize: 12,
-        marginTop: 10,
-        marginBottom: 40,
-    }
+    upgradeText: { color: '#4158D0', fontWeight: '900', fontSize: 13 },
+
+    // Footer
+    footerArea: { alignItems: 'center', marginTop: 30 },
+    helpLink: { flexDirection: 'row', alignItems: 'center' },
+    helpText: { fontWeight: '700', fontSize: 13, marginLeft: -8 },
+    versionText: { fontSize: 11, marginTop: 6 },
+    dialog: { borderRadius: 22 },
+    dialogInput: { marginBottom: 12, backgroundColor: 'transparent' },
 });
 
 export default ProfileScreen;

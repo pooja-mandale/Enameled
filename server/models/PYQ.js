@@ -3,18 +3,31 @@ const mongoose = require('mongoose');
 const pyqSchema = new mongoose.Schema({
     title: {
         type: String,
-        required: [true, 'PYQ must have a title'],
-        trim: true
+        trim: true,
+        default: 'PYQ Question'
     },
     chapter: {
         type: mongoose.Schema.ObjectId,
         ref: 'Chapter',
         required: [true, 'PYQ must belong to a chapter']
     },
+    question: String,
+    text: String,
+    answer: String,
+    correctAnswer: String,
+    options: [String],
+    explanation: String,
+    explanationImage: String,
+    questionImage: String,
     questions: [{
-        question: { type: String, required: true },
-        answer: { type: String, required: true },
+        question: String,
+        text: String,
+        answer: String,
+        correctAnswer: String,
+        options: [String],
         explanation: String,
+        explanationImage: String,
+        questionImage: String,
         year: String
     }],
     createdAt: {

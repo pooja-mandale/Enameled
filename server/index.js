@@ -29,7 +29,14 @@ const app = express(); // <--- THIS WAS MISSING
 app.use(cors()); // Allow cross-origin requests
 app.use(express.json()); // Essential: Allows the server to read JSON from req.body
 app.use(cookieParser());
-app.use('/uploads', express.static('uploads'));
+app.use('/uploads', express.static('uploads', {
+    setHeaders: (res, filePath) => {
+        if (filePath.toLowerCase().endsWith('.pdf')) {
+            res.setHeader('Content-Type', 'application/pdf');
+            res.setHeader('Content-Disposition', 'inline');
+        }
+    }
+}));
 app.get('/favicon.ico', (req, res) => res.status(204).end()); // Silence favicon.ico 404s
 app.use('/public', express.static('public'));
 
@@ -46,6 +53,7 @@ app.use('/api/v1/payment', paymentRoutes);
 app.use('/api/v1/planner', plannerRoutes);
 app.use('/api/v1/contact', contactRoutes);
 app.use('/api/v1/questions', questionRoutes);
+app.use('/api/v1/admin-questions', questionRoutes);
 app.use('/api/v1/daily-questions', dailyQuestionRoutes);
 
 app.get(['/', '/api/v1'], (req, res) => {

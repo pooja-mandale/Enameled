@@ -1,18 +1,39 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { IconButton, useTheme, Surface } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useDispatch } from 'react-redux';
+import { setSidebarOpen } from '../redux/slices/authSlice';
 
-const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMenuPress, streak, examDays, hideBrand }) => {
+const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMenuPress, streak, examDays, hideBrand, hideMenu, colors }) => {
     const theme = useTheme();
     const navigation = useNavigation();
+    const dispatch = useDispatch();
+    const insets = useSafeAreaInsets();
+
+    const handleMenuPress = () => {
+        if (onMenuPress) {
+            onMenuPress();
+        } else {
+            dispatch(setSidebarOpen(true));
+        }
+    };
+
+    const handleRightPress = () => {
+        if (onRightPress) {
+            onRightPress();
+        } else {
+            navigation.navigate('Profile');
+        }
+    };
 
     return (
         <View style={styles.topHeader}>
             <LinearGradient
-                colors={['#007BFF', '#0056b3']}
-                style={styles.headerGradient}
+                colors={colors || ['#4158D0', '#C850C0']}
+                style={[styles.headerGradient, { paddingTop: Math.max(insets.top, 20) }]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
             >
@@ -28,14 +49,16 @@ const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMen
                                 />
                             </TouchableOpacity>
                         ) : (
-                            <TouchableOpacity onPress={onMenuPress} style={styles.iconCircle}>
-                                <IconButton
-                                    icon="menu"
-                                    iconColor="#fff"
-                                    size={28}
-                                    style={{ margin: 0 }}
-                                />
-                            </TouchableOpacity>
+                            !hideMenu && (
+                                <TouchableOpacity onPress={handleMenuPress} style={styles.iconCircle}>
+                                    <IconButton
+                                        icon="menu"
+                                        iconColor="#fff"
+                                        size={28}
+                                        style={{ margin: 0 }}
+                                    />
+                                </TouchableOpacity>
+                            )
                         )}
 
                         {hideBrand ? (
@@ -45,12 +68,12 @@ const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMen
                         ) : (
                             <View style={styles.brandRow}>
                                 <Image
-                                    source={require('../../assets/Screenshot 2025-12-01 135332.png')}
+                                    source={require('../../assets/logo.png')}
                                     style={styles.logo}
                                     resizeMode="contain"
                                 />
                                 <View style={styles.textContainer}>
-                                    <Text style={styles.brandName}>Enamal</Text>
+                                    <Text style={styles.brandName}>Enamel</Text>
                                     {title && <Text style={styles.pageTitle} numberOfLines={1}>{title}</Text>}
                                 </View>
                             </View>
@@ -65,12 +88,12 @@ const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMen
                             </Surface>
                         )}
                         {streak !== undefined && (
-                            <TouchableOpacity style={styles.glassBadge} onPress={() => navigation?.navigate('Attendance')}>
+                            <View style={styles.glassBadge}>
                                 <IconButton icon="fire" iconColor="#FF7A00" size={16} style={{ margin: 0 }} />
                                 <Text style={styles.badgeText}>{streak}</Text>
-                            </TouchableOpacity>
+                            </View>
                         )}
-                        <TouchableOpacity onPress={onRightPress} style={[styles.iconCircle, { marginLeft: 10 }]}>
+                        <TouchableOpacity onPress={handleRightPress} style={[styles.iconCircle, { marginLeft: 10 }]}>
                             <IconButton
                                 icon={rightIcon || "account-circle"}
                                 iconColor="#fff"
@@ -90,11 +113,10 @@ const styles = StyleSheet.create({
         zIndex: 100,
     },
     headerGradient: {
-        paddingTop: 50,
-        paddingBottom: 15,
-        paddingHorizontal: 15,
-        borderBottomLeftRadius: 25,
-        borderBottomRightRadius: 25,
+        paddingBottom: 20,
+        paddingHorizontal: 20,
+        borderBottomLeftRadius: 35,
+        borderBottomRightRadius: 35,
         elevation: 5,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
@@ -110,11 +132,13 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         flex: 1,
+        flexShrink: 1,
+        marginRight: 10,
     },
     iconCircle: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
+        width: 44,
+        height: 44,
+        borderRadius: 22,
         backgroundColor: 'rgba(255,255,255,0.2)',
         justifyContent: 'center',
         alignItems: 'center',
@@ -125,33 +149,34 @@ const styles = StyleSheet.create({
         marginLeft: 10,
     },
     logo: {
-        width: 32,
-        height: 32,
-        borderRadius: 8,
+        width: 38,
+        height: 38,
+        borderRadius: 10,
         backgroundColor: '#fff',
     },
     textContainer: {
-        marginLeft: 8,
+        marginLeft: 12,
+        flexShrink: 1,
     },
     textContainerOnly: {
         marginLeft: 15,
     },
     brandName: {
         color: '#fff',
-        fontSize: 17,
-        fontWeight: 'bold',
-        letterSpacing: 0.5,
+        fontSize: 20,
+        fontWeight: '900',
+        letterSpacing: 0.8,
     },
     largeTitle: {
         color: '#fff',
-        fontSize: 20,
+        fontSize: 24,
         fontWeight: 'bold',
     },
     pageTitle: {
         color: 'rgba(255,255,255,0.9)',
-        fontSize: 11,
-        fontWeight: '600',
-        marginTop: -2,
+        fontSize: 13,
+        fontWeight: '700',
+        marginTop: -1,
     },
     rightSection: {
         flexDirection: 'row',
@@ -161,11 +186,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(255,255,255,0.15)',
-        paddingRight: 8,
-        paddingLeft: 2,
-        borderRadius: 15,
-        marginLeft: 6,
-        height: 30,
+        paddingRight: 12,
+        paddingLeft: 6,
+        borderRadius: 20,
+        marginLeft: 10,
+        height: 36,
     },
     badgeText: {
         color: '#fff',
