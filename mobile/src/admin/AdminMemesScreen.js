@@ -28,6 +28,7 @@ const AdminMemesScreen = ({ navigation }) => {
     const [deleteMeme] = useDeleteMemeMutation();
 
     const [visible, setVisible] = useState(false);
+    const [previewMeme, setPreviewMeme] = useState(null);
     const [title, setTitle] = useState('');
     const [type, setType] = useState('image');
     const [selectedFile, setSelectedFile] = useState(null);
@@ -36,7 +37,7 @@ const AdminMemesScreen = ({ navigation }) => {
 
     const pickFile = async () => {
         const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images, // Both static and GIF are handled here
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
             allowsEditing: true,
             quality: 0.8,
         });
@@ -55,16 +56,24 @@ const AdminMemesScreen = ({ navigation }) => {
         const formData = new FormData();
         formData.append('title', title);
         formData.append('type', type);
-        
-        const filename = selectedFile.uri.split('/').pop();
-        const match = /\.(\w+)$/.exec(filename);
-        const fileType = match ? `${type}/${match[1]}` : type;
 
-        formData.append('file', {
-            uri: selectedFile.uri,
-            name: filename,
-            type: fileType,
-        });
+        if (Platform.OS === 'web' && selectedFile.file) {
+            formData.append('file', selectedFile.file);
+            formData.append('image', selectedFile.file);
+        } else {
+            const filename = selectedFile.uri.split('/').pop() || 'meme.jpg';
+            const match = /\.(\w+)$/.exec(filename);
+            const fileType = match ? `${type}/${match[1]}` : (selectedFile.mimeType || 'image/jpeg');
+
+            const fileObj = {
+                uri: selectedFile.uri,
+                name: filename,
+                type: fileType,
+            };
+            formData.append('file', fileObj);
+            formData.append('image', fileObj);
+            formData.append('url', selectedFile.uri);
+        }
 
         try {
             await createMeme(formData).unwrap();
@@ -93,35 +102,49 @@ const AdminMemesScreen = ({ navigation }) => {
         );
     };
 
-    const renderMemeItem = ({ item }) => (
-        <Surface style={[styles.memeCard, { backgroundColor: theme.colors.elevation.level1 }]} elevation={2}>
-            <View style={[styles.memePreview, { backgroundColor: theme.dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }]}>
-                <Image source={{ uri: item.imageUrl }} style={styles.previewMedia} />
-                {item.type === 'gif' && (
-                    <View style={styles.gifBadge}>
-                        <Text style={styles.gifBadgeText}>GIF</Text>
+    const renderMemeItem = ({ item }) => {
+        const displayLikes = typeof item.likes === 'number'
+            ? item.likes
+            : (Array.isArray(item.likedBy) ? item.likedBy.length : (item.upvotes !== undefined ? item.upvotes : 0));
+
+        return (
+            <Surface style={[styles.memeCard, { backgroundColor: theme.colors.elevation.level1 }]} elevation={2}>
+                <TouchableOpacity 
+                    activeOpacity={0.8}
+                    onPress={() => setPreviewMeme(item)}
+                    style={[styles.memePreview, { backgroundColor: '#0F172A' }]}
+                >
+                    <Image 
+                        source={{ uri: item.imageUrl }} 
+                        style={styles.previewMedia} 
+                        resizeMode="contain"
+                    />
+                    {item.type === 'gif' && (
+                        <View style={styles.gifBadge}>
+                            <Text style={styles.gifBadgeText}>GIF</Text>
+                        </View>
+                    )}
+                </TouchableOpacity>
+                <View style={styles.memeContent}>
+                    <View style={{ flex: 1 }}>
+                        <Text style={[styles.memeTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>{item.title}</Text>
+                        <View style={styles.likesBadge}>
+                            <IconButton icon="heart" size={16} iconColor="#ff4444" style={{ margin: 0, marginLeft: -4 }} />
+                            <Text style={[styles.likesText, { color: theme.colors.onSurfaceVariant }]}>
+                                {displayLikes} Likes
+                            </Text>
+                        </View>
                     </View>
-                )}
-            </View>
-            <View style={styles.memeContent}>
-                <View style={{ flex: 1 }}>
-                    <Text style={[styles.memeTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>{item.title}</Text>
-                    <View style={styles.likesBadge}>
-                        <IconButton icon="heart" size={16} iconColor="#ff4444" style={{ margin: 0, marginLeft: -4 }} />
-                        <Text style={[styles.likesText, { color: theme.colors.onSurfaceVariant }]}>
-                            {item.likes ? item.likes.length : (item.upvotes || 0)} Likes
-                        </Text>
-                    </View>
+                    <IconButton 
+                        icon="trash-can-outline" 
+                        iconColor={theme.colors.error} 
+                        onPress={() => handleDelete(item.id || item._id)} 
+                        style={{ margin: 0 }}
+                    />
                 </View>
-                <IconButton 
-                    icon="trash-can-outline" 
-                    iconColor={theme.colors.error} 
-                    onPress={() => handleDelete(item.id || item._id)} 
-                    style={{ margin: 0 }}
-                />
-            </View>
-        </Surface>
-    );
+            </Surface>
+        );
+    };
 
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -138,25 +161,16 @@ const AdminMemesScreen = ({ navigation }) => {
                 </Button>
             </View>
 
-            {isLoading && page === 1 ? (
-                <ActivityIndicator style={{ marginTop: 50 }} color={theme.colors.primary} />
-            ) : (
-                <FlatList
-                    data={memes}
-                    renderItem={renderMemeItem}
-                    keyExtractor={(item) => item.id || item._id}
-                    contentContainerStyle={styles.list}
-                    numColumns={2}
-                    refreshControl={
-                        <RefreshControl
-                            refreshing={isFetching}
-                            onRefresh={refetch}
-                            colors={[theme.colors.primary]}
-                            tintColor={theme.colors.primary}
-                        />
-                    }
-                />
-            )}
+            <FlatList
+                data={memes}
+                keyExtractor={(item, index) => (item.id || item._id) ? `${item.id || item._id}-${index}` : `meme-${index}`}
+                renderItem={renderMemeItem}
+                numColumns={2}
+                contentContainerStyle={styles.list}
+                refreshControl={
+                    <RefreshControl refreshing={isLoading || isFetching} onRefresh={refetch} />
+                }
+            />
 
             <Portal>
                 <Dialog visible={visible} onDismiss={() => setVisible(false)} style={styles.dialog}>
@@ -170,7 +184,7 @@ const AdminMemesScreen = ({ navigation }) => {
                             style={styles.input}
                         />
                         
-                        <Text style={styles.label}>Select Type</Text>
+                        <Text style={styles.label}>Type</Text>
                         <SegmentedButtons
                             value={type}
                             onValueChange={(val) => {
@@ -178,8 +192,8 @@ const AdminMemesScreen = ({ navigation }) => {
                                 setSelectedFile(null);
                             }}
                             buttons={[
-                                { value: 'image', label: 'Image', icon: 'image' },
-                                { value: 'gif', label: 'GIF', icon: 'file-gif-box' },
+                                { value: 'image', label: 'Image' },
+                                { value: 'gif', label: 'GIF' },
                             ]}
                             style={styles.segment}
                         />
@@ -188,10 +202,7 @@ const AdminMemesScreen = ({ navigation }) => {
                             {selectedFile ? (
                                 <Text style={{ color: theme.colors.primary }}>File Selected: {selectedFile.uri.split('/').pop()}</Text>
                             ) : (
-                                <>
-                                    <IconButton icon="cloud-upload" size={30} />
-                                    <Text>Choose {type === 'image' ? 'Image' : 'GIF'}</Text>
-                                </>
+                                <Text style={{ color: theme.colors.onSurfaceVariant }}>Select Image / GIF</Text>
                             )}
                         </TouchableOpacity>
                     </Dialog.Content>
@@ -205,6 +216,25 @@ const AdminMemesScreen = ({ navigation }) => {
                         >
                             Upload
                         </Button>
+                    </Dialog.Actions>
+                </Dialog>
+            </Portal>
+
+            {/* Full Screen Image Preview Modal */}
+            <Portal>
+                <Dialog visible={!!previewMeme} onDismiss={() => setPreviewMeme(null)} style={{ backgroundColor: '#0F172A', borderRadius: 16, padding: 0 }}>
+                    <View style={{ width: '100%', height: 380, backgroundColor: '#000', borderRadius: 16, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }}>
+                        {previewMeme && (
+                            <Image 
+                                source={{ uri: previewMeme.imageUrl }} 
+                                style={{ width: '100%', height: '100%' }} 
+                                resizeMode="contain"
+                            />
+                        )}
+                    </View>
+                    <Dialog.Title style={{ color: '#F8FAFC', fontSize: 16, marginTop: 12, textAlign: 'center' }}>{previewMeme?.title}</Dialog.Title>
+                    <Dialog.Actions>
+                        <Button mode="contained" onPress={() => setPreviewMeme(null)}>Close Preview</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
@@ -224,7 +254,10 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     memePreview: {
-        height: 140,
+        height: 170,
+        backgroundColor: '#0F172A',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     previewMedia: {
         width: '100%',

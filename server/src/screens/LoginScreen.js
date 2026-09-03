@@ -48,7 +48,7 @@ const LoginScreen = ({ navigation }) => {
 
     return (
         <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.container}
         >
             <StatusBar style={theme.dark ? "light" : "light"} />
@@ -61,7 +61,7 @@ const LoginScreen = ({ navigation }) => {
                 <View style={styles.logoContainer}>
                     <View style={styles.logoCircle}>
                         <Image
-                            source={require('../../assets/Screenshot 2025-12-01 135332.png')}
+                            source={require('../../assets/adaptive-icon.png')}
                             style={styles.logoImage}
                             resizeMode="contain"
                         />

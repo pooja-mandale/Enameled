@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, Image, Alert, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, Image, Alert, ScrollView, Keyboard } from 'react-native';
 import { TextInput, Button, Text, HelperText, useTheme } from 'react-native-paper';
 import { useDispatch } from 'react-redux';
 import { useLoginMutation } from '../redux/apis/authApi';
@@ -16,11 +16,25 @@ const LoginScreen = ({ navigation }) => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [isKeyboardVisible, setKeyboardVisible] = useState(false);
 
     const [login, { isLoading, isError, error }] = useLoginMutation();
     const [updateFcmToken] = useUpdateFcmTokenMutation();
     const [triggerStreakReminder] = useTriggerStreakReminderMutation();
     const dispatch = useDispatch();
+
+    useEffect(() => {
+        const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+        const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+        const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+
+        return () => {
+            showSub.remove();
+            hideSub.remove();
+        };
+    }, []);
 
     // Helper to ensure strict boolean passing to Native
     const safeBool = (val) => !!val;
@@ -61,7 +75,7 @@ const LoginScreen = ({ navigation }) => {
 
     return (
         <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.container}
         >
             <StatusBar style="light" />
@@ -73,20 +87,24 @@ const LoginScreen = ({ navigation }) => {
             >
                 <ScrollView 
                     style={{ flex: 1 }}
-                    contentContainerStyle={styles.scrollContent}
+                    contentContainerStyle={isKeyboardVisible ? styles.scrollContentKeyboard : styles.scrollContentNormal}
                     showsVerticalScrollIndicator={false}
-                    keyboardShouldPersistTaps="always"
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    automaticallyAdjustKeyboardInsets={true}
                 >
-                    <View style={styles.logoContainer}>
-                        <View style={styles.logoCircle}>
+                    <View style={[styles.logoContainer, isKeyboardVisible && styles.logoContainerKeyboard]}>
+                        <View style={[styles.logoCircle, isKeyboardVisible && styles.logoCircleKeyboard]}>
                             <Image
                                 source={require('../../assets/logo.png')}
-                                style={styles.logoImage}
+                                style={isKeyboardVisible ? styles.logoImageKeyboard : styles.logoImage}
                                 resizeMode="contain"
                             />
                         </View>
-                        <Text style={[styles.appTitleText, { color: '#fff' }]}>Enamel</Text>
-                        <Text style={[styles.tagline, { color: 'rgba(255,255,255,0.8)' }]}>Smart Learning for Everyone</Text>
+                        <Text style={[styles.appTitleText, { color: '#fff' }, isKeyboardVisible && styles.appTitleTextKeyboard]}>Enamel</Text>
+                        {!isKeyboardVisible && (
+                            <Text style={[styles.tagline, { color: 'rgba(255,255,255,0.8)' }]}>Smart Learning for Everyone</Text>
+                        )}
                     </View>
 
                     <View style={[styles.card, { backgroundColor: theme.colors.surface }]}>
@@ -163,8 +181,14 @@ const LoginScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     background: { flex: 1 },
-    scrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-    logoContainer: { alignItems: 'center', marginBottom: 25 },
+    // Keyboard closed (normal screen): 100% original full centered design
+    scrollContentNormal: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 40, paddingBottom: 40, paddingHorizontal: 20 },
+    // Keyboard open: compact header & bottom scroll space so Sign In button is visible
+    scrollContentKeyboard: { flexGrow: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 220, paddingHorizontal: 20 },
+
+    logoContainer: { alignItems: 'center', marginBottom: 20 },
+    logoContainerKeyboard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+
     logoCircle: {
         width: 100, height: 100,
         borderRadius: 50, backgroundColor: '#fff',
@@ -174,8 +198,17 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.2, shadowRadius: 8,
         marginBottom: 15
     },
+    logoCircleKeyboard: {
+        width: 40, height: 40,
+        borderRadius: 20, marginBottom: 0
+    },
+
     logoImage: { width: 70, height: 70 },
+    logoImageKeyboard: { width: 28, height: 28 },
+
     appTitleText: { fontSize: 36, fontWeight: 'bold', letterSpacing: 1.5 },
+    appTitleTextKeyboard: { fontSize: 20, letterSpacing: 0.5 },
+
     tagline: { marginTop: 0, fontSize: 16, fontWeight: '500' },
     card: {
         width: width * 0.9, padding: 25, borderRadius: 20,

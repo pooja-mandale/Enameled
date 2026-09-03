@@ -45,7 +45,7 @@ const SplashScreen = ({ navigation }) => {
             }]}>
                 <View style={styles.logoCircle}>
                     <Image
-                        source={require('../../assets/Screenshot 2025-12-01 135332.png')}
+                        source={require('../../assets/adaptive-icon.png')}
                         style={styles.logo}
                         resizeMode="contain"
                     />

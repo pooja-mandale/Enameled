@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ActivityIndicator, Linking, Platform, Alert } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Linking, Platform, Alert, StatusBar as RNStatusBar } from 'react-native';
 import { getServerUrl } from '../utils/config';
 import { WebView } from 'react-native-webview';
 import { IconButton, Text, Button, Surface, useTheme } from 'react-native-paper';
@@ -11,7 +11,6 @@ const PdfViewerScreen = ({ route, navigation }) => {
     const { url, title } = route.params;
     const theme = useTheme();
     const [isLoading, setIsLoading] = useState(true);
-    // const [hasError, setHasError] = useState(false); // No longer used for UI, internal viewer is fallback
     const [isSharing, setIsSharing] = useState(false);
 
     const serverUrl = getServerUrl();
@@ -26,7 +25,7 @@ const PdfViewerScreen = ({ route, navigation }) => {
         resolvedUrl = serverUrl.endsWith('/') ? `${serverUrl}${cleanPath}` : `${serverUrl}/${cleanPath}`;
     }
 
-    const internalViewerUrl = `${serverUrl}/public/viewer.html?file=${encodeURIComponent(resolvedUrl)}`;
+    const internalViewerUrl = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(resolvedUrl)}`;
     const source = { uri: internalViewerUrl };
 
     const handleOpenBrowser = () => {
@@ -41,19 +40,13 @@ const PdfViewerScreen = ({ route, navigation }) => {
             const isAvailable = await Sharing.isAvailableAsync();
 
             if (!isAvailable) {
-                // If sharing is not available, we just let them use the internal viewer
-                // Alert.alert("Error", "Sharing is not available on this device."); // Removed as per instruction
                 return;
             }
 
-            // Encode URL to handle spaces and special characters
             const downloadUrl = encodeURI(url);
-
-            // Download file locally first
             const fileName = (title || 'document').replace(/[^a-zA-Z0-9]/g, '_') + '.pdf';
             const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
 
-            console.log(`[PdfViewer] Downloading from: ${downloadUrl}`);
             const downloadResult = await FileSystem.downloadAsync(downloadUrl, fileUri);
 
             if (downloadResult.status === 200) {
@@ -74,51 +67,55 @@ const PdfViewerScreen = ({ route, navigation }) => {
         }
     };
 
-    // Internal viewer loads by default; external app download can be triggered via button
     useEffect(() => {
         setIsLoading(false);
     }, []);
 
+    const statusBarHeight = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 44;
+
     return (
         <View style={styles.container}>
-            <StatusBar style="light" />
+            <StatusBar style="light" translucent backgroundColor="transparent" />
 
-            {/* Custom Header */}
-            <Surface style={styles.header} elevation={4}>
+            {/* Custom Header with Safe Area Inset Padding */}
+            <Surface style={[styles.header, { paddingTop: statusBarHeight + 6 }]} elevation={6}>
                 <IconButton
                     icon="arrow-left"
                     iconColor="#fff"
                     size={24}
                     onPress={() => navigation.goBack()}
+                    style={styles.iconBtn}
                 />
                 <View style={styles.headerTitleContainer}>
                     <Text style={styles.headerTitle} numberOfLines={1}>{title || 'Document Viewer'}</Text>
+                    <Text style={styles.subText}>Enamel PDF Engine</Text>
                 </View>
-                <View style={{ flexDirection: 'row' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <IconButton
-                        icon="share-variant"
+                        icon="share-variant-outline"
                         iconColor="#fff"
-                        size={24}
+                        size={22}
                         onPress={handleOpenWithExternalApp}
                         disabled={isSharing}
+                        style={styles.iconBtn}
                     />
                     <IconButton
                         icon="open-in-new"
                         iconColor="#fff"
-                        size={24}
+                        size={22}
                         onPress={handleOpenBrowser}
+                        style={styles.iconBtn}
                     />
                 </View>
             </Surface>
 
-            {/* Internal Viewer as Fallback */}
-            <View style={{ flex: 1, backgroundColor: '#323639' }}>
+            {/* PDF Viewer WebView Container */}
+            <View style={{ flex: 1, backgroundColor: '#0F172A' }}>
                 <WebView
                     source={source}
                     onLoadStart={() => setIsLoading(true)}
                     onLoadEnd={() => setIsLoading(false)}
-                    // onError={() => setHasError(true)} // No longer used for UI
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, backgroundColor: '#0F172A' }}
                     startInLoadingState={true}
                     scalesPageToFit={false}
                     allowsBackForwardNavigationGestures={true}
@@ -129,26 +126,14 @@ const PdfViewerScreen = ({ route, navigation }) => {
                     bounces={false}
                     renderLoading={() => (
                         <View style={styles.loadingContainer}>
-                            <ActivityIndicator size="large" color={theme.colors.primary} />
-                            <Text style={{ color: '#fff', marginTop: 10 }}>Opening PDF...</Text>
+                            <ActivityIndicator size="large" color="#6366F1" />
+                            <Text style={{ color: '#E2E8F0', marginTop: 12, fontWeight: '600', fontSize: 13 }}>
+                                Opening PDF Document...
+                            </Text>
                         </View>
                     )}
                 />
             </View>
-
-            {/* Floating Action for Re-opening external if closed */}
-            {!isLoading && !isSharing && (
-                <View style={styles.bottomBar}>
-                    <Button
-                        mode="contained"
-                        icon="open-in-app"
-                        onPress={handleOpenWithExternalApp}
-                        style={styles.actionButton}
-                    >
-                        Open in Full App
-                    </Button>
-                </View>
-            )}
         </View>
     );
 };
@@ -156,29 +141,37 @@ const PdfViewerScreen = ({ route, navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#323639',
+        backgroundColor: '#0F172A',
     },
     header: {
-        height: 90,
-        paddingTop: 40,
+        height: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) + 56 : 94,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        backgroundColor: '#323639', // Changed to match viewer.html background
-        paddingHorizontal: 10,
+        backgroundColor: '#1E293B',
+        paddingHorizontal: 8,
+        paddingBottom: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: '#334155',
+    },
+    iconBtn: {
+        margin: 2,
     },
     headerTitleContainer: {
         flex: 1,
         alignItems: 'center',
+        paddingHorizontal: 8,
     },
     headerTitle: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: 'bold',
+        color: '#F8FAFC',
+        fontSize: 16,
+        fontWeight: '700',
     },
     subText: {
-        color: 'rgba(255,255,255,0.7)',
+        color: '#94A3B8',
         fontSize: 10,
+        fontWeight: '500',
+        marginTop: 1,
     },
     loadingContainer: {
         position: 'absolute',
@@ -188,32 +181,8 @@ const styles = StyleSheet.create({
         bottom: 0,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#323639', // Changed to match viewer.html background
+        backgroundColor: '#0F172A',
     },
-    // centerContainer and errorText styles removed as error state UI is no longer used
-    devWarning: {
-        backgroundColor: '#FFF3CD',
-        padding: 10,
-    },
-    devWarningText: {
-        color: '#856404',
-        fontSize: 12,
-        textAlign: 'center',
-    },
-    bottomBar: {
-        position: 'absolute',
-        bottom: 30,
-        left: 0,
-        right: 0,
-        alignItems: 'center',
-        paddingHorizontal: 20,
-    },
-    actionButton: {
-        backgroundColor: '#FF3B30',
-        borderRadius: 25,
-        paddingHorizontal: 10,
-        elevation: 5,
-    }
 });
 
 export default PdfViewerScreen;

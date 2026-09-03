@@ -324,3 +324,26 @@ exports.getAllMaterials = catchAsync(async (req, res, next) => {
     });
 });
 
+exports.uploadImage = catchAsync(async (req, res, next) => {
+    const file = req.file || (req.files && req.files[0]);
+
+    if (!file) {
+        return next(new AppError('Please provide an image file to upload!', 400));
+    }
+
+    const relativeUrl = `uploads/${file.filename}`;
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const fullUrl = `${baseUrl}/${relativeUrl}`;
+
+    res.status(200).json({
+        status: 'success',
+        message: 'Image uploaded successfully',
+        data: {
+            url: relativeUrl,
+            fullUrl: fullUrl,
+            filename: file.filename,
+            path: relativeUrl
+        }
+    });
+});
+

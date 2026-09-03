@@ -1,18 +1,9 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import { getBaseUrl } from '../../utils/config';
-
-
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { baseQueryWithReauth } from './baseQuery';
 
 export const paymentApi = createApi({
     reducerPath: 'paymentApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: getBaseUrl(),
-        prepareHeaders: (headers, { getState }) => {
-            const token = getState().auth?.token;
-            if (token) headers.set('authorization', `Bearer ${token}`);
-            return headers;
-        },
-    }),
+    baseQuery: baseQueryWithReauth,
     endpoints: (builder) => ({
         createOrder: builder.mutation({
             query: (body) => ({

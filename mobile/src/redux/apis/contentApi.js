@@ -1,21 +1,9 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import { getBaseUrl } from '../../utils/config';
-
-
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { baseQueryWithReauth } from './baseQuery';
 
 export const contentApi = createApi({
     reducerPath: 'contentApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: getBaseUrl(),
-        prepareHeaders: (headers, { getState }) => {
-            // Get token from auth state
-            const token = getState().auth?.token;
-            // Depending on how auth slice is structured, it might be getState().auth.token or similar
-            // Assuming 'auth' contains the user/token info.
-            if (token) headers.set('authorization', `Bearer ${token}`);
-            return headers;
-        },
-    }),
+    baseQuery: baseQueryWithReauth,
     tagTypes: ['Subject', 'Chapter', 'Material', 'Blog', 'Carousel'],
     endpoints: (builder) => ({
         // SUBJECTS

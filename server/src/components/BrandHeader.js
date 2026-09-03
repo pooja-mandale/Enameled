@@ -44,13 +44,15 @@ const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMen
                             </View>
                         ) : (
                             <View style={styles.brandRow}>
-                                <Image
-                                    source={require('../../assets/Screenshot 2025-12-01 135332.png')}
-                                    style={styles.logo}
-                                    resizeMode="contain"
-                                />
+                                <View style={styles.logoContainer}>
+                                    <Image
+                                        source={require('../../assets/adaptive-icon.png')}
+                                        style={styles.logo}
+                                        resizeMode="contain"
+                                    />
+                                </View>
                                 <View style={styles.textContainer}>
-                                    <Text style={styles.brandName}>Enamal</Text>
+                                    <Text style={styles.brandName}>Enamel</Text>
                                     {title && <Text style={styles.pageTitle} numberOfLines={1}>{title}</Text>}
                                 </View>
                             </View>
@@ -124,11 +126,23 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginLeft: 10,
     },
-    logo: {
-        width: 32,
-        height: 32,
-        borderRadius: 8,
+    logoContainer: {
+        width: 36,
+        height: 36,
+        borderRadius: 9,
         backgroundColor: '#fff',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 3,
+        elevation: 3,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 4,
+    },
+    logo: {
+        width: '100%',
+        height: '100%',
     },
     textContainer: {
         marginLeft: 8,

@@ -37,7 +37,8 @@ const TestInstructionsScreen = ({ route, navigation }) => {
     const { data: resultsData, isLoading: resultsLoading } = useGetMyResultsQuery();
 
     const questionsCount = testData?.data?.questions?.length || 0;
-    const totalMarks = testData?.data?.totalMarks || 0;
+    const isNeetPattern = testData?.data?.markingScheme?.type === 'NEET' || testData?.data?.type === 'mock' || true;
+    const calculatedTotalMarks = testData?.data?.totalMarks || (questionsCount > 0 ? questionsCount * 4 : 0);
     const type = testData?.data?.type || 'Assessment';
     const isSolved = resultsData?.data?.results?.some(r => r.test?._id === testId);
 
@@ -52,12 +53,12 @@ const TestInstructionsScreen = ({ route, navigation }) => {
     };
 
     const guidelines = [
-        "Ensure a stable internet connection Throughout the assessment.",
-        "Each question carries equal marks. No negative marking unless specified.",
+        "NEET Marking Pattern: +4 marks for correct answer, -1 mark deduction for wrong answer.",
+        "Unattempted or skipped questions carry 0 marks.",
+        "Ensure a stable internet connection throughout the assessment.",
         "Do not minimize the app. Switching apps might lead to auto-submission.",
-        "The timer will start immediately after clicking the button below.",
-        "Once submitted, you cannot edit your answers.",
-        "Final results and detailed analysis will be available post-submission."
+        "The timer will start immediately after clicking the start button below.",
+        "Once submitted, answers cannot be modified. Detailed analysis will be shown instantly."
     ];
 
     return (
@@ -77,17 +78,36 @@ const TestInstructionsScreen = ({ route, navigation }) => {
                             start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} 
                             style={styles.cardHeader}
                         >
-                            <Text style={styles.cardHeaderTitle}>Final Prep Check</Text>
-                            <Text style={styles.cardHeaderSub}>Review these details before you dive in</Text>
+                            <Text style={styles.cardHeaderTitle}>NEET Mock Test Checklist</Text>
+                            <Text style={styles.cardHeaderSub}>Review details & marking rules before starting</Text>
                         </LinearGradient>
 
                         <View style={styles.statsGrid}>
                             <InfoCard icon="help-circle-outline" label="Questions" value={`${questionsCount} Items`} color="#4F46E5" theme={theme} />
                             <InfoCard icon="clock-outline" label="Duration" value={`${duration} Mins`} color="#D946EF" theme={theme} />
-                            <InfoCard icon="trophy-outline" label="Max Marks" value={`${totalMarks} Pts`} color="#10B981" theme={theme} />
+                            <InfoCard icon="trophy-outline" label="Max Marks" value={`${calculatedTotalMarks} Pts`} color="#10B981" theme={theme} />
                             <InfoCard icon="shield-check-outline" label="Type" value={type.toUpperCase()} color="#F59E0B" theme={theme} />
                         </View>
                     </Surface>
+                </Animated.View>
+
+                {/* NEET Marking Scheme Highlight */}
+                <Animated.View entering={FadeInDown.delay(200)} style={styles.schemeCard}>
+                    <Text style={styles.schemeTitle}>NEET Scoring Scheme</Text>
+                    <View style={styles.schemeRow}>
+                        <View style={[styles.schemePill, { backgroundColor: 'rgba(16,185,129,0.15)', borderColor: '#10B981' }]}>
+                            <Text style={[styles.schemeVal, { color: '#10B981' }]}>+4 Marks</Text>
+                            <Text style={styles.schemeLabel}>Correct Answer</Text>
+                        </View>
+                        <View style={[styles.schemePill, { backgroundColor: 'rgba(239,68,68,0.15)', borderColor: '#EF4444' }]}>
+                            <Text style={[styles.schemeVal, { color: '#EF4444' }]}>-1 Mark</Text>
+                            <Text style={styles.schemeLabel}>Wrong Answer</Text>
+                        </View>
+                        <View style={[styles.schemePill, { backgroundColor: 'rgba(148,163,184,0.15)', borderColor: '#94A3B8' }]}>
+                            <Text style={[styles.schemeVal, { color: '#64748B' }]}>0 Marks</Text>
+                            <Text style={styles.schemeLabel}>Unattempted</Text>
+                        </View>
+                    </View>
                 </Animated.View>
 
                 <View style={styles.sectionHeader}>
@@ -201,6 +221,26 @@ const styles = StyleSheet.create({
     startBtnContainer: { height: 56, borderRadius: 18, overflow: 'hidden', elevation: 4 },
     startBtn: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
     startBtnText: { color: '#FFF', fontWeight: '900', fontSize: 15, letterSpacing: 1 },
+
+    schemeCard: {
+        marginBottom: 25,
+        backgroundColor: 'rgba(79, 70, 229, 0.04)',
+        borderRadius: 20,
+        padding: 16,
+        borderWidth: 1,
+        borderColor: 'rgba(79, 70, 229, 0.15)',
+    },
+    schemeTitle: { fontSize: 14, fontWeight: '800', marginBottom: 12, color: '#4F46E5', textTransform: 'uppercase', letterSpacing: 0.5 },
+    schemeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+    schemePill: {
+        flex: 1,
+        alignItems: 'center',
+        paddingVertical: 10,
+        borderRadius: 14,
+        borderWidth: 1,
+    },
+    schemeVal: { fontSize: 15, fontWeight: '900' },
+    schemeLabel: { fontSize: 10, fontWeight: '700', color: '#64748B', marginTop: 2 },
 });
 
 export default TestInstructionsScreen;

@@ -9,26 +9,45 @@ const resultSchema = new mongoose.Schema({
     test: {
         type: mongoose.Schema.ObjectId,
         ref: 'Test',
-        required: [true, 'Result must belong to a test']
+        required: false
+    },
+    chapter: {
+        type: mongoose.Schema.ObjectId,
+        ref: 'Chapter',
+        required: false
+    },
+    type: {
+        type: String,
+        default: 'MCQ'
     },
     score: {
         type: Number,
-        required: true
+        default: 0
     },
     totalMarks: {
         type: Number,
-        required: true
+        default: 0
     },
     correctAnswers: {
         type: Number,
-        required: true
+        default: 0
     },
     wrongAnswers: {
         type: Number,
-        required: true
+        default: 0
+    },
+    totalQuestions: {
+        type: Number,
+        default: 0
     },
     percentage: {
-        type: Number
+        type: Number,
+        default: 0
+    },
+    answers: {
+        type: Map,
+        of: mongoose.Schema.Types.Mixed,
+        default: {}
     },
     createdAt: {
         type: Date,

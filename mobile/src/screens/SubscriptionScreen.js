@@ -26,6 +26,14 @@ const SubscriptionScreen = ({ navigation }) => {
     const user = activityData?.data?.user || authUser;
     const isPremium = user?.isPaid === true;
 
+    const handleGoBack = () => {
+        if (navigation && navigation.canGoBack()) {
+            navigation.goBack();
+        } else {
+            navigation.navigate('MainTabs');
+        }
+    };
+
     const [createOrder, { isLoading: isOrdering }] = useCreateOrderMutation();
     const [verifyPayment, { isLoading: isVerifying }] = useVerifyPaymentMutation();
 
@@ -143,7 +151,7 @@ const SubscriptionScreen = ({ navigation }) => {
                 <View style={[styles.glowCircle, { bottom: -100, left: -50, backgroundColor: '#4F46E5' }]} />
 
                 <View style={styles.transparentHeader}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.headerBtn, { backgroundColor: C.surface }]}>
+                    <TouchableOpacity onPress={handleGoBack} style={[styles.headerBtn, { backgroundColor: C.surface }]}>
                         <IconButton icon="arrow-left" iconColor={C.textPrimary} size={24} />
                     </TouchableOpacity>
                     <Text style={[styles.headerTitleDark, { color: C.textPrimary }]}>MY SUBSCRIPTION</Text>
@@ -185,7 +193,7 @@ const SubscriptionScreen = ({ navigation }) => {
 
                     <Button 
                         mode="contained" 
-                        onPress={() => navigation.goBack()} 
+                        onPress={handleGoBack} 
                         style={styles.continueBtn}
                         contentStyle={{ height: 55 }}
                         labelStyle={{ fontWeight: '900', fontSize: 16 }}
@@ -204,7 +212,7 @@ const SubscriptionScreen = ({ navigation }) => {
             <LinearGradient colors={theme.dark ? ['#0F172A', '#1E293B'] : ['#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFill} />
             
             <View style={styles.topHeader}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.headerBtnLight, { backgroundColor: theme.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
+                <TouchableOpacity onPress={handleGoBack} style={[styles.headerBtnLight, { backgroundColor: theme.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
                     <IconButton icon="close" iconColor={theme.dark ? "#FFF" : C.textPrimary} size={24} />
                 </TouchableOpacity>
                 <Text style={[styles.headerTitleLight, { color: theme.dark ? '#FFF' : C.textPrimary }]}>PREMIUM</Text>

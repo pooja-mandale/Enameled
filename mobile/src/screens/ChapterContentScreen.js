@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Dimensions, ScrollView, Image, Modal } from 'react-native';
-
-import { Text, Card, IconButton, useTheme, Divider, Snackbar, Surface, Badge, Button, Switch } from 'react-native-paper';
+import { Text, Card, IconButton, useTheme, Divider, Surface, Badge, Button } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSelector } from 'react-redux';
 import { useGetMaterialsByChapterQuery } from '../redux/apis/contentApi';
 import { useGetAllTestsQuery } from '../redux/apis/testApi';
 import { useGetPYQsQuery, useGetMCQsQuery, useGetNCERTQuery } from '../redux/apis/questionApi';
@@ -10,29 +10,37 @@ import { useGetUserActivityQuery, useSaveProgressMutation } from '../redux/apis/
 import { useSubmitPracticeMutation, useGetMyResultsQuery } from '../redux/apis/testApi';
 import BrandHeader from '../components/BrandHeader';
 import { getServerUrl } from '../utils/config';
-import Animated, { FadeIn, FadeInDown, Layout, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeInDown, Layout, ZoomIn } from 'react-native-reanimated';
 
 const { width, height } = Dimensions.get('window');
 
-const SectionCard = ({ id, label, icon, color, active, onPress, inactiveBg, inactiveIconBg, inactiveText }) => (
+const SectionCard = ({ id, label, icon, color, active, onPress, isDarkMode }) => (
     <TouchableOpacity
         onPress={() => onPress(id)}
         activeOpacity={0.85}
         style={[
             styles.sectionCard,
-            { backgroundColor: active ? color : 'transparent' }
+            {
+                backgroundColor: active ? color : (isDarkMode ? '#1E293B' : '#F1F5F9'),
+                borderColor: active ? color : (isDarkMode ? '#334155' : '#E2E8F0'),
+            }
         ]}
     >
-        <Surface elevation={active ? 4 : 0} style={[styles.iconCircle, { backgroundColor: active ? 'rgba(255,255,255,0.2)' : (inactiveIconBg || '#f0f0f0') }]}>
-            <IconButton icon={icon} iconColor={active ? '#fff' : color} size={24} style={{ margin: 0 }} />
-        </Surface>
-        <Text style={[styles.sectionLabel, { color: active ? '#fff' : (inactiveText || '#666') }]} numberOfLines={1}>{label}</Text>
+        <View style={[styles.iconCircle, { backgroundColor: active ? 'rgba(255,255,255,0.2)' : 'transparent' }]}>
+            <IconButton icon={icon} iconColor={active ? '#fff' : (isDarkMode ? '#94A3B8' : color)} size={18} style={{ margin: 0 }} />
+        </View>
+        <Text style={[styles.sectionLabel, { color: active ? '#fff' : (isDarkMode ? '#CBD5E1' : '#64748B') }]} numberOfLines={1}>
+            {label}
+        </Text>
     </TouchableOpacity>
 );
 
 const ChapterContentScreen = ({ route, navigation }) => {
     const theme = useTheme();
     const C = theme.colors;
+    const darkMode = useSelector(state => state.auth?.darkMode);
+    const isDarkMode = darkMode || theme.dark;
+
     const { chapterId, chapterTitle } = route.params;
     const [section, setSection] = useState('NOTES');
     const [answers, setAnswers] = useState({});
@@ -53,7 +61,7 @@ const ChapterContentScreen = ({ route, navigation }) => {
     const [saveProgress] = useSaveProgressMutation();
     const { data: activityData } = useGetUserActivityQuery();
 
-    // Data Fetching hooks (RESTORED)
+    // Data Fetching hooks
     const { data: previousResultsData } = useGetMyResultsQuery({ chapterId, type: section }, { skip: section === 'NOTES' });
     const { data: materialsData, isLoading: loadingMaterials } = useGetMaterialsByChapterQuery(chapterId);
     const { data: testsData, isLoading: loadingTests } = useGetAllTestsQuery({ chapterId, category: section }, { skip: section === 'NOTES' || section === 'NCERT' });
@@ -122,12 +130,11 @@ const ChapterContentScreen = ({ route, navigation }) => {
             setWrongCount(prev => prev + 1);
         }
 
-        // AUTO-NEXT removed as per user request. User must click 'Next' button manually.
         try {
             await saveProgress({
                 chapterId,
                 type: section,
-                nextIndex: currentIndex, // Stay on current index for progress save
+                nextIndex: currentIndex,
                 resetAnswers: false
             }).unwrap();
         } catch (e) { }
@@ -144,20 +151,20 @@ const ChapterContentScreen = ({ route, navigation }) => {
                 totalMarks: solvedCount,
                 correctAnswers: correctCount, 
                 wrongAnswers: wrongCount,
-                totalQuestions: combinedContent.length // Added total count
+                totalQuestions: combinedContent.length
             }).unwrap();
             navigation.navigate('MyActivity');
         } catch (err) { navigation.goBack(); }
     };
 
     const sections = [
-        { id: 'NOTES', label: 'Notes', icon: 'file-document-outline', color: '#6200ee' },
-        { id: 'PYQ', label: 'PYQ', icon: 'history', color: '#fb8c00' },
-        { id: 'MCQ', label: 'MCQ', icon: 'format-list-bulleted', color: '#03a9f4' },
-        { id: 'NCERT', label: 'NCERT', icon: 'book-open-page-variant', color: '#43a047' },
+        { id: 'NOTES', label: 'Notes', icon: 'file-document-outline', color: '#6366F1' },
+        { id: 'PYQ', label: 'PYQ', icon: 'history', color: '#F59E0B' },
+        { id: 'MCQ', label: 'MCQ', icon: 'format-list-bulleted', color: '#0EA5E9' },
+        { id: 'NCERT', label: 'NCERT', icon: 'book-open-page-variant', color: '#10B981' },
     ];
 
-    const activeColor = sections.find(s => s.id === section)?.color || '#6200ee';
+    const activeColor = sections.find(s => s.id === section)?.color || '#6366F1';
 
     const getCorrectIndex = (item) => {
         const ans = item.correctAnswer || item.answer;
@@ -183,17 +190,24 @@ const ChapterContentScreen = ({ route, navigation }) => {
         if (!item) return null;
         if (item.displayType === 'material') {
             return (
-                <Card style={styles.contentCard} mode="elevated" onPress={() => {
-                    let url = item.url.startsWith('/') ? `${getServerUrl()}${item.url}` : item.url;
-                    navigation.navigate('StudyMaterialViewer', { url: encodeURI(url), title: item.title });
-                }}>
-                    <Card.Title
-                        title={item.title}
-                        subtitle={item.type.toUpperCase()}
-                        left={(props) => <IconButton {...props} icon={item.type === 'pdf' ? 'notebook-outline' : 'play-circle'} iconColor={activeColor} />}
-                        right={(props) => <IconButton {...props} icon="chevron-right" />}
-                    />
-                </Card>
+                <Surface style={[styles.contentCard, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderColor: isDarkMode ? '#334155' : '#E2E8F0' }]} elevation={2}>
+                    <TouchableOpacity 
+                        style={styles.materialInner}
+                        onPress={() => {
+                            let url = item.url.startsWith('/') ? `${getServerUrl()}${item.url}` : item.url;
+                            navigation.navigate('StudyMaterialViewer', { url: encodeURI(url), title: item.title });
+                        }}
+                    >
+                        <View style={[styles.materialIconBox, { backgroundColor: isDarkMode ? '#334155' : '#EEF2FF' }]}>
+                            <IconButton icon={item.type === 'pdf' ? 'notebook-outline' : 'play-circle'} iconColor={activeColor} size={24} style={{ margin: 0 }} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={[styles.materialTitle, { color: isDarkMode ? '#F8FAFC' : '#0F172A' }]}>{item.title}</Text>
+                            <Text style={[styles.materialSubtitle, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>{item.type.toUpperCase()}</Text>
+                        </View>
+                        <IconButton icon="chevron-right" iconColor={isDarkMode ? '#94A3B8' : '#64748B'} size={20} />
+                    </TouchableOpacity>
+                </Surface>
             );
         }
 
@@ -204,10 +218,12 @@ const ChapterContentScreen = ({ route, navigation }) => {
             const correctIdx = getCorrectIndex(item);
 
             return (
-                <Card key={qId} style={[styles.mcqCard, { backgroundColor: C.surface }]}>
+                <Surface key={qId} style={[styles.mcqCard, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderColor: isDarkMode ? '#334155' : '#E2E8F0' }]} elevation={3}>
                     <View style={styles.mcqHeader}>
-                        <Badge size={24} style={{ backgroundColor: activeColor, color: '#fff' }}>{item.index}</Badge>
-                        <Text style={[styles.questionText, { color: C.textPrimary }]}>{item.question}</Text>
+                        <View style={[styles.indexBadge, { backgroundColor: activeColor }]}>
+                            <Text style={styles.indexBadgeText}>{item.index}</Text>
+                        </View>
+                        <Text style={[styles.questionText, { color: isDarkMode ? '#F8FAFC' : '#0F172A' }]}>{item.question}</Text>
                     </View>
 
                     {(item.questionImage || item.image) && (
@@ -217,7 +233,7 @@ const ChapterContentScreen = ({ route, navigation }) => {
                                 const qImg = item.questionImage || item.image;
                                 setSelectedImage(resolveImageUrl(qImg));
                             }}
-                            style={styles.qImageWrapper}
+                            style={[styles.qImageWrapper, { borderColor: isDarkMode ? '#334155' : '#E2E8F0' }]}
                         >
                             <Image
                                 source={{ uri: resolveImageUrl(item.questionImage || item.image) }}
@@ -230,61 +246,79 @@ const ChapterContentScreen = ({ route, navigation }) => {
                     {(!item.options || item.options.length === 0) ? (
                         <View style={{ marginTop: 10 }}>
                             {!isAnswered ? (
-                                <Button mode="contained" onPress={() => handleSelectAnswer(qId, 'revealed', 'revealed')} style={{ borderRadius: 12 }}>
+                                <Button mode="contained" onPress={() => handleSelectAnswer(qId, 'revealed', 'revealed')} style={{ borderRadius: 12, backgroundColor: activeColor }}>
                                     Reveal Answer
                                 </Button>
                             ) : (
-                                <View style={{ backgroundColor: theme.dark ? 'rgba(16, 185, 129, 0.15)' : '#ECFDF5', padding: 15, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: '#10B981' }}>
-                                    <Text style={{ fontSize: 11, fontWeight: '900', color: theme.dark ? '#34D399' : '#065F46', textTransform: 'uppercase', marginBottom: 4 }}>Correct Answer</Text>
-                                    <Text style={{ fontSize: 16, color: theme.dark ? '#4ADE80' : '#064E3B', fontWeight: '600' }}>{item.answer || item.correctAnswer || "Answer revealed in explanation below."}</Text>
+                                <View style={{ backgroundColor: isDarkMode ? 'rgba(16, 185, 129, 0.15)' : '#ECFDF5', padding: 15, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: '#10B981' }}>
+                                    <Text style={{ fontSize: 11, fontWeight: '900', color: isDarkMode ? '#34D399' : '#065F46', textTransform: 'uppercase', marginBottom: 4 }}>Correct Answer</Text>
+                                    <Text style={{ fontSize: 16, color: isDarkMode ? '#4ADE80' : '#064E3B', fontWeight: '600' }}>{item.answer || item.correctAnswer || "Answer revealed in explanation below."}</Text>
                                 </View>
                             )}
                         </View>
                     ) : (
                         item.options.map((opt, idx) => {
-                            const userSelected = answers[qId];
-                            const isAnswered = userSelected !== undefined;
-                            const correctIdx = getCorrectIndex(item);
-
                             const isCorrect = idx === correctIdx;
                             const isSelected = idx === userSelected;
-                            let bg = theme.dark ? '#1e293b' : '#f5f5f5', border = theme.dark ? '#334155' : '#e0e0e0', icon = null;
+
+                            let optBg = isDarkMode ? '#0F172A' : '#F8FAFC';
+                            let optBorder = isDarkMode ? '#334155' : '#E2E8F0';
+                            let optTextColor = isDarkMode ? '#F8FAFC' : '#0F172A';
+                            let badgeBg = isDarkMode ? '#334155' : '#EEF2FF';
+                            let badgeText = isDarkMode ? '#CBD5E1' : '#4F46E5';
+                            let optIcon = null;
 
                             if (isAnswered) {
-                                if (isCorrect) { bg = theme.dark ? 'rgba(76, 175, 80, 0.15)' : '#e8f5e9'; border = '#4caf50'; icon = 'check-circle'; }
-                                else if (isSelected) { bg = theme.dark ? 'rgba(244, 67, 54, 0.15)' : '#ffebee'; border = '#f44336'; icon = 'close-circle'; }
-                            } else if (isSelected) { border = activeColor; bg = theme.dark ? 'rgba(98, 0, 238, 0.15)' : '#f0eaff'; }
+                                if (isCorrect) {
+                                    optBg = isDarkMode ? 'rgba(16, 185, 129, 0.18)' : '#ECFDF5';
+                                    optBorder = '#10B981';
+                                    optTextColor = isDarkMode ? '#34D399' : '#065F46';
+                                    badgeBg = '#10B981';
+                                    badgeText = '#FFFFFF';
+                                    optIcon = 'check-circle';
+                                } else if (isSelected) {
+                                    optBg = isDarkMode ? 'rgba(239, 68, 68, 0.18)' : '#FEF2F2';
+                                    optBorder = '#EF4444';
+                                    optTextColor = isDarkMode ? '#FCA5A5' : '#991B1B';
+                                    badgeBg = '#EF4444';
+                                    badgeText = '#FFFFFF';
+                                    optIcon = 'close-circle';
+                                }
+                            }
 
                             return (
                                 <TouchableOpacity
                                     key={idx}
-                                    style={[styles.optionBtn, { backgroundColor: bg, borderColor: border }]}
+                                    style={[styles.optionBtn, { backgroundColor: optBg, borderColor: optBorder }]}
                                     onPress={() => handleSelectAnswer(qId, idx, correctIdx)}
                                     disabled={isAnswered}
+                                    activeOpacity={0.7}
                                 >
-                                    <Text style={[styles.optionLetter, { color: theme.dark ? '#64748B' : '#94A3B8' }]}>{String.fromCharCode(65 + idx)}</Text>
-                                    <Text style={[styles.optionText, { color: C.textPrimary }]}>{opt}</Text>
-                                    {icon && <IconButton icon={icon} iconColor={border} size={20} style={{ margin: 0 }} />}
+                                    <View style={[styles.optionLetterBadge, { backgroundColor: badgeBg }]}>
+                                        <Text style={[styles.optionLetterText, { color: badgeText }]}>{String.fromCharCode(65 + idx)}</Text>
+                                    </View>
+                                    <Text style={[styles.optionText, { color: optTextColor }]}>{opt}</Text>
+                                    {optIcon && <IconButton icon={optIcon} iconColor={optBorder} size={22} style={{ margin: 0 }} />}
                                 </TouchableOpacity>
                             );
                         })
                     )}
 
                     {isAnswered && (item.explanation?.trim() || item.explanationImage) && (
-                        <Animated.View entering={FadeInDown.duration(400)} style={[styles.explanationContainer, { borderColor: C.outline }]}>
+                        <Animated.View entering={FadeInDown.duration(400)} style={[styles.explanationContainer, { borderColor: isDarkMode ? '#334155' : '#E2E8F0' }]}>
                             <LinearGradient
-                                colors={theme.dark ? [C.surfaceVariant, C.surface] : ['#F8FAFC', '#F1F5F9']}
+                                colors={isDarkMode ? ['#1E293B', '#0F172A'] : ['#F8FAFC', '#F1F5F9']}
                                 style={styles.explanationGradient}
                             >
                                 <View style={styles.explanationHeader}>
-                                    <View style={[styles.explanationIconWrapper, { backgroundColor: theme.dark ? 'rgba(245, 158, 11, 0.15)' : '#FEF3C7' }]}>
+                                    <View style={[styles.explanationIconWrapper, { backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#FEF3C7' }]}>
                                         <IconButton icon="lightbulb-on" iconColor="#F59E0B" size={20} style={{ margin: 0 }} />
                                     </View>
-                                    <Text style={[styles.explanationTitle, { color: C.textPrimary }]}>Detailed Explanation</Text>
+                                    <Text style={[styles.explanationTitle, { color: isDarkMode ? '#F8FAFC' : '#0F172A' }]}>Detailed Explanation</Text>
                                 </View>
 
                                 {item.explanation?.trim() ? (
-                                    <Text style={[styles.explanationText, { color: C.textSecondary }]}>
+                                    <Text style={[styles.explanationText, { color: isDarkMode ? '#CBD5E1' : '#475569' }]}>
                                         {item.explanation}
                                     </Text>
                                 ) : null}
@@ -317,33 +351,24 @@ const ChapterContentScreen = ({ route, navigation }) => {
                             </LinearGradient>
                         </Animated.View>
                     )}
-                </Card>
+                </Surface>
             );
         }
     };
 
     return (
-        <View style={[styles.container, { backgroundColor: C.background }]}>
+        <View style={[styles.container, { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC' }]}>
             <BrandHeader title={chapterTitle} subtitle="Learning Hub" showBack />
 
-            <View style={[styles.headerTabs, { backgroundColor: C.surface }]}>
+            {/* Segmented Top Section Tabs */}
+            <View style={[styles.headerTabs, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderBottomColor: isDarkMode ? '#334155' : '#E2E8F0' }]}>
                 {sections.map(s => (
-                    <SectionCard key={s.id} {...s} active={section === s.id} onPress={setSection} inactiveText={C.textSecondary} inactiveIconBg={C.iconBg} />
+                    <SectionCard key={s.id} {...s} active={section === s.id} onPress={setSection} isDarkMode={isDarkMode} />
                 ))}
             </View>
 
             {section === 'NOTES' ? (
-                <View style={{ flex: 1, overflow: 'hidden' }}>
-                    {/* Beautiful Background Blobs */}
-                    <View style={{ position: 'absolute', top: -50, right: -80, width: 300, height: 300, borderRadius: 150, backgroundColor: '#C850C0', opacity: 0.08, zIndex: -1 }} />
-                    <View style={{ position: 'absolute', bottom: 100, left: -80, width: 250, height: 250, borderRadius: 125, backgroundColor: '#4158D0', opacity: 0.1, zIndex: -1 }} />
-                    <View style={{ position: 'absolute', top: '35%', alignSelf: 'center', width: 200, height: 200, borderRadius: 100, backgroundColor: '#FFD700', opacity: 0.08, zIndex: -1 }} />
-
-                    <Image
-                        source={require('../../assets/logo.png')}
-                        style={{ position: 'absolute', width: width * 0.6, height: width * 0.6, opacity: 0.04, alignSelf: 'center', top: '25%', zIndex: -1 }}
-                        resizeMode="contain"
-                    />
+                <View style={{ flex: 1 }}>
                     <FlatList
                         data={combinedContent}
                         renderItem={renderItem}
@@ -351,42 +376,32 @@ const ChapterContentScreen = ({ route, navigation }) => {
                         contentContainerStyle={styles.listContent}
                         ListEmptyComponent={
                             loadingMaterials ? <ActivityIndicator style={{ marginTop: 40 }} color={activeColor} /> :
-                                <Text style={styles.emptyText}>No content available yet.</Text>
+                                <Text style={[styles.emptyText, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>No content available yet.</Text>
                         }
                     />
                 </View>
             ) : (
                 <>
-                    <Animated.View style={[styles.practiceContainer, { overflow: 'hidden' }]} layout={Layout}>
-                        {/* Beautiful Background Blobs */}
-                        <View style={{ position: 'absolute', top: -50, right: -80, width: 300, height: 300, borderRadius: 150, backgroundColor: '#C850C0', opacity: 0.08, zIndex: -1 }} />
-                        <View style={{ position: 'absolute', bottom: 100, left: -80, width: 250, height: 250, borderRadius: 125, backgroundColor: '#4158D0', opacity: 0.1, zIndex: -1 }} />
-                        <View style={{ position: 'absolute', top: '35%', alignSelf: 'center', width: 200, height: 200, borderRadius: 100, backgroundColor: '#FFD700', opacity: 0.08, zIndex: -1 }} />
-
-                        <Image
-                            source={require('../../assets/logo.png')}
-                            style={{ position: 'absolute', width: width * 0.6, height: width * 0.6, opacity: 0.04, alignSelf: 'center', top: '25%', zIndex: -1 }}
-                            resizeMode="contain"
-                        />
+                    <Animated.View style={[styles.practiceContainer]} layout={Layout}>
                         {combinedContent.length > 0 ? (
                             <View style={{ flex: 1 }}>
-                                {/* Floating Stats Board for Immediate Feedback */}
-                                <Surface style={[styles.statsBoard, { backgroundColor: C.surface, borderColor: C.outline }]} elevation={2}>
+                                {/* Glassmorphic Feedback Banner */}
+                                <Surface style={[styles.statsBoard, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderColor: isDarkMode ? '#334155' : '#E2E8F0' }]} elevation={3}>
                                     <View style={styles.statsBoardItem}>
-                                        <Text style={[styles.statsBoardValue, { color: C.textPrimary }]}>{sessionSolvedCount}</Text>
-                                        <Text style={[styles.statsBoardLabel, { color: C.textMuted }]}>SOLVED</Text>
+                                        <Text style={[styles.statsBoardValue, { color: isDarkMode ? '#38BDF8' : '#0284C7' }]}>{sessionSolvedCount}</Text>
+                                        <Text style={[styles.statsBoardLabel, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>SOLVED</Text>
                                     </View>
-                                    <Divider style={[styles.statsBoardDivider, { backgroundColor: C.outline }]} />
+                                    <Divider style={[styles.statsBoardDivider, { backgroundColor: isDarkMode ? '#334155' : '#E2E8F0' }]} />
                                     <View style={styles.statsBoardItem}>
-                                        <Text style={[styles.statsBoardValue, { color: '#4caf50' }]}>{sessionCorrectCount}</Text>
-                                        <Text style={[styles.statsBoardLabel, { color: '#4caf50' }]}>RIGHT</Text>
+                                        <Text style={[styles.statsBoardValue, { color: isDarkMode ? '#34D399' : '#059669' }]}>{sessionCorrectCount}</Text>
+                                        <Text style={[styles.statsBoardLabel, { color: isDarkMode ? '#34D399' : '#059669' }]}>RIGHT</Text>
                                     </View>
-                                    <Divider style={[styles.statsBoardDivider, { backgroundColor: C.outline }]} />
+                                    <Divider style={[styles.statsBoardDivider, { backgroundColor: isDarkMode ? '#334155' : '#E2E8F0' }]} />
                                     <View style={styles.statsBoardItem}>
-                                        <Text style={[styles.statsBoardValue, { color: '#fb8c00' }]}>
+                                        <Text style={[styles.statsBoardValue, { color: isDarkMode ? '#FBBF24' : '#D97706' }]}>
                                             {sessionSolvedCount > 0 ? Math.round((sessionCorrectCount / sessionSolvedCount) * 100) : 0}%
                                         </Text>
-                                        <Text style={[styles.statsBoardLabel, { color: '#fb8c00' }]}>ACCURACY</Text>
+                                        <Text style={[styles.statsBoardLabel, { color: isDarkMode ? '#FBBF24' : '#D97706' }]}>ACCURACY</Text>
                                     </View>
                                 </Surface>
 
@@ -394,35 +409,53 @@ const ChapterContentScreen = ({ route, navigation }) => {
                                     {renderItem({ item: combinedContent[currentIndex] })}
                                 </ScrollView>
 
-                                <View style={[styles.navigationRow, { backgroundColor: C.surface, borderTopColor: C.outline }]}>
+                                {/* Clean Bottom Control Panel */}
+                                <Surface style={[styles.navigationRow, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderTopColor: isDarkMode ? '#334155' : '#E2E8F0' }]} elevation={6}>
                                     <Button
                                         mode="outlined"
                                         onPress={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
                                         disabled={currentIndex === 0}
-                                        style={[styles.navBtn, { borderColor: C.outline }]}
+                                        style={[styles.navBtn, { borderColor: isDarkMode ? '#334155' : '#CBD5E1' }]}
                                         icon="chevron-left"
-                                        textColor={activeColor}
+                                        textColor={isDarkMode ? '#F8FAFC' : activeColor}
                                     >
                                         Previous
                                     </Button>
-                                    <Text style={[styles.navCounter, { color: C.textSecondary }]}>{currentIndex + 1} / {combinedContent.length}</Text>
-                                    <Button
-                                        mode="contained"
-                                        onPress={() => setCurrentIndex(prev => Math.min(combinedContent.length - 1, prev + 1))}
-                                        disabled={currentIndex === combinedContent.length - 1 || isAutoAdvancing}
-                                        style={[styles.navBtn, { backgroundColor: activeColor }]}
-                                        contentStyle={{ flexDirection: 'row-reverse' }}
-                                        icon="chevron-right"
-                                    >
-                                        Next
-                                    </Button>
-                                </View>
+
+                                    <View style={styles.navCounterBox}>
+                                        <Text style={[styles.navCounter, { color: isDarkMode ? '#F8FAFC' : '#0F172A' }]}>
+                                            {currentIndex + 1} <Text style={{ fontSize: 13, color: isDarkMode ? '#94A3B8' : '#64748B' }}>/ {combinedContent.length}</Text>
+                                        </Text>
+                                    </View>
+
+                                    {currentIndex === combinedContent.length - 1 || sessionSolvedCount > 0 ? (
+                                        <Button
+                                            mode="contained"
+                                            onPress={handleFinishSession}
+                                            style={[styles.navBtn, { backgroundColor: '#10B981' }]}
+                                            icon="check-bold"
+                                        >
+                                            Finish
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            mode="contained"
+                                            onPress={() => setCurrentIndex(prev => Math.min(combinedContent.length - 1, prev + 1))}
+                                            disabled={currentIndex === combinedContent.length - 1 || isAutoAdvancing}
+                                            style={[styles.navBtn, { backgroundColor: activeColor }]}
+                                            contentStyle={{ flexDirection: 'row-reverse' }}
+                                            icon="chevron-right"
+                                        >
+                                            Next
+                                        </Button>
+                                    )}
+                                </Surface>
                             </View>
                         ) : (
                             <View style={styles.emptyContainer}>
-                                <IconButton icon="check-decagram" size={60} iconColor="#4caf50" />
-                                <Text style={styles.emptyText}>Awesome Effort! 🎉</Text>
-                                <Text style={styles.emptySubText}>You've reached the end of this list. Your next session will start from Question 1 again.</Text>
+                                <IconButton icon="check-decagram" size={60} iconColor="#10B981" />
+                                <Text style={[styles.emptyText, { color: isDarkMode ? '#F8FAFC' : '#0F172A' }]}>Awesome Effort! 🎉</Text>
+                                <Text style={[styles.emptySubText, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>You've reached the end of this list. Your next session will start from Question 1 again.</Text>
                             </View>
                         )}
                     </Animated.View>
@@ -454,19 +487,6 @@ const ChapterContentScreen = ({ route, navigation }) => {
                     </Modal>
                 </>
             )}
-
-            {section !== 'NOTES' && (
-                <Surface style={[styles.floatingBottomBar, { backgroundColor: C.surface, shadowColor: theme.dark ? '#000' : '#4158D0' }]} elevation={4}>
-                    <View>
-                        <Text style={[styles.statsTitle, { color: C.textPrimary }]}>{sessionSolvedCount} Solved</Text>
-                        <Text style={[styles.statsSub, { color: '#4caf50' }]}>{sessionCorrectCount} Correct Today</Text>
-                    </View>
-                    <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: activeColor }]} onPress={handleFinishSession}>
-                        <Text style={styles.primaryBtnText}>{sessionSolvedCount > 0 ? 'FINISH' : 'BACK'}</Text>
-                    </TouchableOpacity>
-                </Surface>
-            )}
-
         </View>
     );
 };
@@ -475,62 +495,81 @@ const styles = StyleSheet.create({
     container: { flex: 1 },
     headerTabs: {
         flexDirection: 'row',
-        justifyContent: 'space-around',
-        padding: 15,
-        borderBottomLeftRadius: 30,
-        borderBottomRightRadius: 30,
-        elevation: 5,
-        marginBottom: 10
+        justifyContent: 'space-between',
+        paddingHorizontal: 12,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
     },
-    sectionCard: { width: (width - 60) / 4, alignItems: 'center', paddingVertical: 10, borderRadius: 20 },
-    iconCircle: { borderRadius: 50, padding: 2, marginBottom: 5 },
-    sectionLabel: { fontSize: 11, fontWeight: '700' },
-    listContent: { padding: 15, paddingBottom: 100 },
-    contentCard: { marginBottom: 12, borderRadius: 15 },
-    mcqCard: { padding: 15, borderRadius: 20, marginBottom: 15, elevation: 2 },
-    mcqHeader: { flexDirection: 'row', gap: 10, marginBottom: 15 },
-    questionText: { flex: 1, fontSize: 16, fontWeight: '600', lineHeight: 22 },
+    sectionCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 14,
+        borderWidth: 1,
+        gap: 2,
+    },
+    iconCircle: { borderRadius: 10 },
+    sectionLabel: { fontSize: 12, fontWeight: '700' },
+    listContent: { padding: 15, paddingBottom: 110 },
+    contentCard: { marginBottom: 12, borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
+    materialInner: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12 },
+    materialIconBox: { borderRadius: 14, padding: 4 },
+    materialTitle: { fontSize: 15, fontWeight: '700' },
+    materialSubtitle: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+    mcqCard: { padding: 18, borderRadius: 22, marginBottom: 15, borderWidth: 1 },
+    mcqHeader: { flexDirection: 'row', gap: 12, marginBottom: 16, alignItems: 'flex-start' },
+    indexBadge: { width: 28, height: 28, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginTop: 2 },
+    indexBadgeText: { color: '#FFF', fontWeight: '900', fontSize: 13 },
+    questionText: { flex: 1, fontSize: 16, fontWeight: '700', lineHeight: 24 },
     qImageWrapper: { marginVertical: 12, borderRadius: 15, overflow: 'hidden', padding: 5, borderWidth: 1 },
     questionImageSmall: { width: '100%', height: 180 },
     optionBtn: {
         flexDirection: 'row',
         alignItems: 'center',
         padding: 12,
-        borderRadius: 12,
+        paddingHorizontal: 14,
+        borderRadius: 16,
         borderWidth: 1.5,
-        marginBottom: 8
+        marginBottom: 10,
+        gap: 12,
     },
-    optionLetter: { width: 25, fontWeight: '900' },
-    optionText: { flex: 1, fontSize: 15, fontWeight: '500' },
+    optionLetterBadge: {
+        width: 32,
+        height: 32,
+        borderRadius: 10,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    optionLetterText: { fontSize: 14, fontWeight: '900' },
+    optionText: { flex: 1, fontSize: 15, fontWeight: '600', lineHeight: 20 },
 
     // Explanation Styles
     explanationContainer: {
-        marginTop: 20,
+        marginTop: 18,
         borderRadius: 20,
         overflow: 'hidden',
         borderWidth: 1,
     },
     explanationGradient: {
-        padding: 20,
+        padding: 18,
     },
     explanationHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 12,
+        marginBottom: 10,
     },
     explanationIconWrapper: {
         width: 32,
         height: 32,
         borderRadius: 10,
-        backgroundColor: '#FEF3C7',
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 10,
     },
     explanationTitle: {
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: '800',
-        letterSpacing: -0.3,
     },
     explanationText: {
         fontSize: 14,
@@ -540,19 +579,14 @@ const styles = StyleSheet.create({
 
     // Image Section Styles
     imageSection: {
-        marginTop: 20,
+        marginTop: 16,
     },
     imageWrapper: {
         width: '100%',
-        height: 220,
-        borderRadius: 18,
+        height: 200,
+        borderRadius: 16,
         overflow: 'hidden',
         borderWidth: 1,
-        elevation: 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
     },
     explanationImage: {
         width: '100%',
@@ -563,9 +597,9 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 0,
         right: 0,
-        height: 60,
+        height: 50,
         justifyContent: 'flex-end',
-        padding: 12,
+        padding: 10,
     },
     zoomHint: {
         flexDirection: 'row',
@@ -576,15 +610,13 @@ const styles = StyleSheet.create({
         color: '#FFF',
         fontSize: 12,
         fontWeight: '700',
-        marginLeft: -4,
     },
     imageCaption: {
-        marginTop: 8,
+        marginTop: 6,
         fontSize: 11,
         color: '#94A3B8',
         textAlign: 'center',
         fontWeight: '600',
-        fontStyle: 'italic',
     },
 
     // Modal Styles
@@ -600,7 +632,7 @@ const styles = StyleSheet.create({
     modalContent: {
         width: width * 0.95,
         height: height * 0.85,
-        borderRadius: 30,
+        borderRadius: 24,
         backgroundColor: '#1E293B',
         overflow: 'hidden',
         justifyContent: 'center',
@@ -617,46 +649,27 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(255,255,255,0.1)',
     },
 
-    floatingBottomBar: {
-        position: 'absolute',
-        bottom: 25,
-        left: 20,
-        right: 20,
-        borderRadius: 24,
-        padding: 16,
-        paddingHorizontal: 20,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.1,
-        shadowRadius: 20,
-    },
-    statsTitle: { fontSize: 18, fontWeight: '900' },
-    statsSub: { fontSize: 13, fontWeight: '700' },
-    primaryBtn: { paddingHorizontal: 28, paddingVertical: 14, borderRadius: 16 },
-    primaryBtnText: { color: '#fff', fontWeight: '900', fontSize: 14, letterSpacing: 0.5 },
-    emptyText: { textAlign: 'center', color: '#64748B', marginTop: 50, fontSize: 18, fontWeight: '700' },
-    emptySubText: { textAlign: 'center', marginTop: 12, color: '#94A3B8', fontSize: 14, paddingHorizontal: 40, lineHeight: 20 },
-    emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingBottom: 100 },
+    emptyText: { textAlign: 'center', marginTop: 40, fontSize: 18, fontWeight: '800' },
+    emptySubText: { textAlign: 'center', marginTop: 8, fontSize: 14, paddingHorizontal: 30, lineHeight: 20 },
+    emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingBottom: 60 },
     practiceContainer: { flex: 1 },
     navigationRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        paddingVertical: 18,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
         borderTopWidth: 1,
-        marginBottom: 90
     },
-    navBtn: { borderRadius: 14, flex: 0.42 },
-    navCounter: { fontSize: 15, fontWeight: '800', color: '#64748B' },
+    navBtn: { borderRadius: 14, flex: 0.32 },
+    navCounterBox: { alignItems: 'center', justifyContent: 'center' },
+    navCounter: { fontSize: 16, fontWeight: '800' },
     statsBoard: {
         flexDirection: 'row',
         marginHorizontal: 16,
         marginTop: 12,
         marginBottom: 8,
-        borderRadius: 16,
+        borderRadius: 18,
         paddingVertical: 12,
         alignItems: 'center',
         justifyContent: 'space-around',
@@ -672,14 +685,13 @@ const styles = StyleSheet.create({
     },
     statsBoardLabel: {
         fontSize: 10,
-        fontWeight: '700',
+        fontWeight: '800',
         marginTop: 2,
         letterSpacing: 0.5,
     },
     statsBoardDivider: {
-        height: '60%',
+        height: '50%',
         width: 1,
-        backgroundColor: '#f0f0f0',
     },
 });
 

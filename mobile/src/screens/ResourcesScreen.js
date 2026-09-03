@@ -51,13 +51,7 @@ const ResourcesScreen = ({ navigation }) => {
         }
 
         const encodedUrl = encodeURI(url);
-        const isPdf = item.type?.toLowerCase() === 'pdf' || encodedUrl.toLowerCase().endsWith('.pdf');
-
-        if (isPdf) {
-            navigation.navigate('StudyMaterialViewer', { url: encodedUrl, title: item.title });
-        } else {
-            Linking.openURL(encodedUrl).catch(err => { });
-        }
+        navigation.navigate('StudyMaterialViewer', { url: encodedUrl, title: item.title || 'Resource Notes' });
     };
 
     const FileIcon = ({ type, isLocked }) => {

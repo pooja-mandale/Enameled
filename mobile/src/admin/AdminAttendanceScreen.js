@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList } from 'react-native';
+import { View, StyleSheet, FlatList, Platform } from 'react-native';
 import { Text, Card, IconButton, Searchbar, useTheme, Avatar, Chip, Divider } from 'react-native-paper';
 import { useGetAllUsersQuery } from '../redux/apis/userApi';
 import BrandHeader from '../components/BrandHeader';
@@ -115,7 +115,7 @@ const AdminAttendanceScreen = ({ navigation }) => {
 
             <FlatList
                 data={filteredUsers}
-                keyExtractor={(item) => item._id}
+                keyExtractor={(item, index) => item._id ? `${item._id}-${index}` : `user-${index}`}
                 renderItem={renderItem}
                 contentContainerStyle={styles.list}
                 refreshing={isLoading}

@@ -25,6 +25,18 @@ const dailyQuestionSchema = new mongoose.Schema({
         required: [true, 'An explanation is required for daily practice'],
         trim: true
     },
+    questionImage: {
+        type: String,
+        trim: true
+    },
+    explanationImage: {
+        type: String,
+        trim: true
+    },
+    image: {
+        type: String,
+        trim: true
+    },
     active: {
         type: Boolean,
         default: true

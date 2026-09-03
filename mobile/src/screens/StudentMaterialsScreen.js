@@ -59,7 +59,7 @@ const StudentMaterialsScreen = ({ route, navigation }) => {
     ];
 
     const handleOpenLink = (item) => {
-        let url = item.url;
+        let url = item?.url || item?.fileUrl || item?.link;
         if (!url) return;
         if (url.startsWith('/')) {
             url = `${getServerUrl()}${url}`;
@@ -69,11 +69,7 @@ const StudentMaterialsScreen = ({ route, navigation }) => {
 
         url = url.replace(/\\/g, '/');
         const encodedUrl = encodeURI(url);
-        if (item.type?.toLowerCase() === 'pdf' || encodedUrl.toLowerCase().endsWith('.pdf')) {
-            navigation.navigate('StudyMaterialViewer', { url: encodedUrl, title: item.title });
-        } else {
-            Linking.openURL(encodedUrl).catch(err => { });
-        }
+        navigation.navigate('StudyMaterialViewer', { url: encodedUrl, title: item.title || item.name || 'Notes' });
     };
 
     const getCorrectIndex = (q) => {

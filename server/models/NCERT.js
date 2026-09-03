@@ -19,6 +19,7 @@ const ncertSchema = new mongoose.Schema({
     explanation: String,
     explanationImage: String,
     questionImage: String,
+    image: String,
     questions: [{
         question: String,
         text: String,
@@ -27,7 +28,8 @@ const ncertSchema = new mongoose.Schema({
         options: [String],
         explanation: String,
         explanationImage: String,
-        questionImage: String
+        questionImage: String,
+        image: String
     }],
     createdAt: {
         type: Date,

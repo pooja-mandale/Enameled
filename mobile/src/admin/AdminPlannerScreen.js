@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, FlatList, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, FlatList, Alert, Platform } from 'react-native';
 import { Text, Surface, IconButton, useTheme, FAB, Portal, Modal, Button, TextInput, ActivityIndicator } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useGetRoadmapQuery, useCreatePlannerTaskMutation, useDeletePlannerTaskMutation, useUpdatePlannerTaskMutation } from '../redux/apis/plannerApi';
@@ -204,7 +204,7 @@ const AdminPlannerScreen = ({ navigation }) => {
                     <FlatList
                         data={tasks}
                         renderItem={renderTask}
-                        keyExtractor={(item) => item._id}
+                        keyExtractor={(item, index) => item._id ? `${item._id}-${index}` : `task-${index}`}
                         contentContainerStyle={styles.taskList}
                         ListEmptyComponent={
                             <View style={styles.emptyContainer}>

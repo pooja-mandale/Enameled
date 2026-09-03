@@ -63,8 +63,16 @@ exports.getTest = catchAsync(async (req, res, next) => {
         }
     }
 
-    // Also fetch questions for this test
-    const questions = await Question.find({ test: req.params.id });
+    // Fetch questions for this test
+    let questions = await Question.find({ test: req.params.id });
+
+    // Fallback: If no direct test questions, check chapter or sample questions pool
+    if ((!questions || questions.length === 0) && test.chapter) {
+        questions = await Question.find({ chapter: test.chapter._id || test.chapter });
+    }
+    if (!questions || questions.length === 0) {
+        questions = await Question.aggregate([{ $sample: { size: 10 } }]);
+    }
 
     res.status(200).json({
         status: 'success',
@@ -103,17 +111,41 @@ exports.deleteTest = catchAsync(async (req, res, next) => {
     });
 });
 
+// Helper to process uploaded files
+const processTestUploadedFiles = (req) => {
+    if (req && req.files && Array.isArray(req.files)) {
+        req.files.forEach(file => {
+            const filename = file.filename || file.path.split(/[\/\\]/).pop();
+            const relativePath = `uploads/${filename}`;
+            if (file.fieldname === 'questionImage' || file.fieldname === 'image') {
+                req.body.questionImage = relativePath;
+                req.body.image = relativePath;
+            } else if (file.fieldname === 'explanationImage') {
+                req.body.explanationImage = relativePath;
+            }
+        });
+    }
+    if (req.body.questionImage && !req.body.image) req.body.image = req.body.questionImage;
+    if (req.body.image && !req.body.questionImage) req.body.questionImage = req.body.image;
+};
+
 // --- QUESTIONS ---
 
 exports.createQuestion = catchAsync(async (req, res, next) => {
+    processTestUploadedFiles(req);
     if (!req.body.test) req.body.test = req.params.testId;
+    if (typeof req.body.options === 'string') {
+        try { req.body.options = JSON.parse(req.body.options); } catch (e) {}
+    }
 
     const newQuestion = await Question.create(req.body);
 
     // Update total marks of the test
     const test = await Test.findById(req.body.test);
-    test.totalMarks += newQuestion.marks;
-    await test.save();
+    if (test) {
+        test.totalMarks = (test.totalMarks || 0) + (newQuestion.marks || 1);
+        await test.save();
+    }
 
     res.status(201).json({
         status: 'success',
@@ -124,13 +156,16 @@ exports.createQuestion = catchAsync(async (req, res, next) => {
 });
 
 exports.updateQuestion = catchAsync(async (req, res, next) => {
+    processTestUploadedFiles(req);
+    if (typeof req.body.options === 'string') {
+        try { req.body.options = JSON.parse(req.body.options); } catch (e) {}
+    }
+
     const question = await Question.findByIdAndUpdate(req.params.id, req.body, {
         new: true,
         runValidators: true
     });
     if (!question) return next(new AppError('No question found with that ID', 404));
-
-    // Note: Complex logic needed here if marks change to update Test total marks ideally
 
     res.status(200).json({
         status: 'success',
@@ -159,8 +194,49 @@ exports.deleteQuestion = catchAsync(async (req, res, next) => {
 
 // --- RESULTS & SUBMISSION ---
 
+exports.submitPractice = catchAsync(async (req, res, next) => {
+    const { chapterId, type, answers, score, totalMarks, correctAnswers, wrongAnswers, totalQuestions } = req.body;
+    const userId = req.user.id;
+
+    let calculatedPercentage = 0;
+    if (totalQuestions && totalQuestions > 0) {
+        calculatedPercentage = Math.round(((correctAnswers || 0) / totalQuestions) * 100);
+    } else if (totalMarks && totalMarks > 0) {
+        calculatedPercentage = Math.round(((score || 0) / totalMarks) * 100);
+    }
+
+    const newResult = await Result.create({
+        user: userId,
+        chapter: chapterId || null,
+        type: type || 'MCQ',
+        score: score || 0,
+        totalMarks: totalMarks || 0,
+        correctAnswers: correctAnswers || 0,
+        wrongAnswers: wrongAnswers || 0,
+        totalQuestions: totalQuestions || 0,
+        percentage: calculatedPercentage,
+        answers: answers || {}
+    });
+
+    if (chapterId) {
+        try {
+            const User = require('../models/User');
+            await User.findByIdAndUpdate(userId, {
+                $addToSet: { completedChapters: { chapterId, completedAt: new Date() } }
+            });
+        } catch (_) { }
+    }
+
+    res.status(201).json({
+        status: 'success',
+        message: 'Practice session submitted successfully',
+        data: {
+            result: newResult
+        }
+    });
+});
+
 exports.submitTest = catchAsync(async (req, res, next) => {
-    // req.body.answers = { questionId1: selectedIndex, questionId2: selectedIndex ... }
     const { answers } = req.body;
     const testId = req.params.id;
 
@@ -174,9 +250,8 @@ exports.submitTest = catchAsync(async (req, res, next) => {
     let wrongCount = 0;
 
     questions.forEach(question => {
-        const userHeaderAnswer = answers[question._id]; // Get user answer for this question
+        const userHeaderAnswer = answers[question._id];
 
-        // If user answered this question
         if (userHeaderAnswer !== undefined && userHeaderAnswer !== null) {
             if (Number(userHeaderAnswer) === question.correctAnswer) {
                 score += question.marks;
@@ -187,8 +262,8 @@ exports.submitTest = catchAsync(async (req, res, next) => {
         }
     });
 
-    const totalMarks = test.totalMarks;
-    const percentage = (score / totalMarks) * 100;
+    const totalMarks = test.totalMarks || 100;
+    const percentage = totalMarks > 0 ? (score / totalMarks) * 100 : 0;
 
     const newResult = await Result.create({
         user: req.user.id,
@@ -209,7 +284,11 @@ exports.submitTest = catchAsync(async (req, res, next) => {
 });
 
 exports.getMyResults = catchAsync(async (req, res, next) => {
-    const results = await Result.find({ user: req.user.id }).populate('test', 'title type');
+    let filter = { user: req.user.id };
+    if (req.query.chapterId) filter.chapter = req.query.chapterId;
+    if (req.query.type) filter.type = req.query.type;
+
+    const results = await Result.find(filter).sort('-createdAt').populate('test', 'title type').populate('chapter', 'title');
 
     res.status(200).json({
         status: 'success',

@@ -32,6 +32,18 @@ const questionSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    questionImage: {
+        type: String,
+        trim: true
+    },
+    explanationImage: {
+        type: String,
+        trim: true
+    },
+    image: {
+        type: String,
+        trim: true
+    },
     createdAt: {
         type: Date,
         default: Date.now

@@ -79,7 +79,7 @@ const RegisterScreen = ({ navigation }) => {
 
     return (
         <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.container}
         >
             <StatusBar style={theme.dark ? "light" : "light"} />
@@ -93,7 +93,7 @@ const RegisterScreen = ({ navigation }) => {
                     <View style={styles.headerContainer}>
                         <View style={styles.logoCircleSmall}>
                             <Image
-                                source={require('../../assets/Screenshot 2025-12-01 135332.png')}
+                                source={require('../../assets/adaptive-icon.png')}
                                 style={styles.logoImageSmall}
                                 resizeMode="contain"
                             />

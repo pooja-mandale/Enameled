@@ -6,11 +6,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const AdminHeader = ({ title, subtitle, navigation, showBack = true }) => {
     const insets = useSafeAreaInsets();
 
+    const handleBackPress = () => {
+        if (navigation && navigation.canGoBack()) {
+            navigation.goBack();
+        } else {
+            navigation.navigate('AdminDashboard');
+        }
+    };
+
     return (
         <View style={[styles.customHeader, { paddingTop: insets.top + 10 }]}>
             <View style={styles.headerTopRow}>
                 {showBack ? (
-                    <TouchableOpacity onPress={() => navigation?.goBack()} style={styles.backBtn}>
+                    <TouchableOpacity onPress={handleBackPress} style={styles.backBtn}>
                         <IconButton icon="arrow-left" iconColor="#1A1C1E" size={24} />
                     </TouchableOpacity>
                 ) : (

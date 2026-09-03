@@ -143,3 +143,24 @@ exports.restrictTo = (...roles) => {
         next();
     };
 };
+
+exports.updateMyPassword = catchAsync(async (req, res, next) => {
+    const user = await User.findById(req.user.id).select('+password');
+
+    const { passwordCurrent, currentPassword, password, newPassword } = req.body;
+    const oldPass = passwordCurrent || currentPassword;
+    const newPass = password || newPassword;
+
+    if (!oldPass || !newPass) {
+        return next(new AppError('Please provide both current password and new password!', 400));
+    }
+
+    if (!(await user.correctPassword(oldPass, user.password))) {
+        return next(new AppError('Your current password is incorrect.', 401));
+    }
+
+    user.password = newPass;
+    await user.save();
+
+    createSendToken(user, 200, res);
+});

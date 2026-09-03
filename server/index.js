@@ -69,6 +69,17 @@ app.use((req, res, next) => {
 });
 
 app.use((err, req, res, next) => {
+    if (err.name === 'JsonWebTokenError') {
+        err.statusCode = 401;
+        err.status = 'fail';
+        err.message = 'Invalid token. Please log in again!';
+    }
+    if (err.name === 'TokenExpiredError') {
+        err.statusCode = 401;
+        err.status = 'fail';
+        err.message = 'jwt expired';
+    }
+
     err.statusCode = err.statusCode || 500;
     err.status = err.status || 'error';
 
@@ -85,14 +96,42 @@ app.use((err, req, res, next) => {
     });
 });
 
+const User = require('./models/User');
+
+const seedAdminUser = async () => {
+    try {
+        let adminUser = await User.findOne({ email: 'admin@gmail.com' });
+        if (!adminUser) {
+            await User.create({
+                name: 'System Admin',
+                email: 'admin@gmail.com',
+                password: 'Admin@123',
+                phoneNumber: '9999999999',
+                role: 'admin',
+                isPaid: true
+            });
+            console.log('🌱 Admin user (admin@gmail.com) created successfully!');
+        } else {
+            adminUser.password = 'Admin@123';
+            adminUser.role = 'admin';
+            adminUser.isPaid = true;
+            await adminUser.save({ validateBeforeSave: false });
+            console.log('🌱 Admin user (admin@gmail.com) credentials updated successfully!');
+        }
+    } catch (err) {
+        console.error('Seed Admin Error:', err.message);
+    }
+};
+
 // --- Database Connection & Server Start ---
 const DB_URI = process.env.MONGO_URI;
 const PORT = process.env.PORT || 8000;
 
 mongoose
     .connect(DB_URI)
-    .then(() => {
+    .then(async () => {
         console.log('DB connection successful to MongoDB Atlas!');
+        await seedAdminUser();
         app.listen(PORT, () => {
             console.log(`App running on port ${PORT}...`);
         });

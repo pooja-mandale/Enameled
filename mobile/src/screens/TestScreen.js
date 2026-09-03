@@ -44,11 +44,13 @@ const TestScreen = ({ route, navigation }) => {
     const [isStarted, setIsStarted] = useState(isDirectStart || false);
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
     const [answers, setAnswers] = useState({});
+    const [reviewed, setReviewed] = useState({});
+    const [visited, setVisited] = useState({ 0: true });
     const [timeLeft, setTimeLeft] = useState(duration * 60);
     const [showNav, setShowNav] = useState(false);
 
     // API Hooks
-    const { data, isLoading } = testId ? useGetTestQuery(testId) : { data: null, isLoading: false };
+    const { data, isLoading, isError, error } = testId ? useGetTestQuery(testId) : { data: null, isLoading: false, isError: false };
     const [submitTest] = useSubmitTestMutation();
     const [submitPractice] = useSubmitPracticeMutation();
 
@@ -59,7 +61,7 @@ const TestScreen = ({ route, navigation }) => {
     const fadeAnim = useRef(new Animated.Value(1)).current;
     const slideAnim = useRef(new Animated.Value(0)).current;
 
-    // Timer & Back Handler Logic (Same as your original, kept for functionality)
+    // Timer & Back Handler Logic
     useEffect(() => {
         if (!isStarted) return; // Don't start timer until user hits 'Start'
 
@@ -85,6 +87,7 @@ const TestScreen = ({ route, navigation }) => {
             Animated.timing(slideAnim, { toValue: 10, duration: 100, useNativeDriver: true })
         ]).start(() => {
             setCurrentQuestionIndex(newIndex);
+            setVisited(prev => ({ ...prev, [newIndex]: true }));
             slideAnim.setValue(-10);
             Animated.parallel([
                 Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
@@ -94,27 +97,50 @@ const TestScreen = ({ route, navigation }) => {
     };
 
     const handleSelectAnswer = (index) => {
-        if (answers[currentQuestion._id] !== undefined) return;
         if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        setAnswers(prev => ({ ...prev, [currentQuestion._id]: index }));
+        setAnswers(prev => {
+            // Toggle answer off if selected again
+            if (prev[currentQuestion._id] === index) {
+                const updated = { ...prev };
+                delete updated[currentQuestion._id];
+                return updated;
+            }
+            return { ...prev, [currentQuestion._id]: index };
+        });
+    };
+
+    const toggleMarkForReview = () => {
+        if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        setReviewed(prev => ({ ...prev, [currentQuestion._id]: !prev[currentQuestion._id] }));
     };
 
     const handleFinish = async () => {
         const unsolvedCount = questions.length - Object.keys(answers).length;
 
         const performSubmission = async () => {
-            // Local calculation for immediate UI response
-            let correct = 0;
-            const total = questions.length;
-            
+            // NEET Scoring Engine: Correct (+4), Wrong (-1), Unattempted (0)
+            let correctCount = 0;
+            let wrongCount = 0;
+            let unattemptedCount = 0;
+            const totalQuestions = questions.length;
+            const maxMarks = totalQuestions * 4;
+
             questions.forEach(q => {
                 const userAnswer = answers[q._id];
-                if (userAnswer !== undefined && userAnswer === q.correctAnswer) {
-                    correct++;
+                if (userAnswer !== undefined) {
+                    if (userAnswer === q.correctAnswer) {
+                        correctCount++;
+                    } else {
+                        wrongCount++;
+                    }
+                } else {
+                    unattemptedCount++;
                 }
             });
 
-            const percentage = total > 0 ? (correct / total) * 100 : 0;
+            // Earned NEET score = (Correct * 4) - (Wrong * 1)
+            const earnedScore = (correctCount * 4) - (wrongCount * 1);
+            const percentage = maxMarks > 0 ? Math.max(0, Math.round((earnedScore / maxMarks) * 100 * 10) / 10) : 0;
 
             try {
                 let res;
@@ -122,20 +148,23 @@ const TestScreen = ({ route, navigation }) => {
                     // 1. Formal Test Submission
                     res = await submitTest({ id: testId, answers }).unwrap();
                 } else {
-                    // 2. Practice Mode Submission (e.g. from Chapter screen)
+                    // 2. Practice Mode Submission
                     res = await submitPractice({ 
                         questions: questions.map(q => q._id),
                         answers,
-                        score: correct,
-                        totalMarks: total
+                        score: earnedScore,
+                        totalMarks: maxMarks
                     }).unwrap();
                 }
 
-                // Navigate to modern result screen
+                // Navigate to modern result screen with NEET breakdown
                 navigation.replace('NewTestResult', {
-                    score: correct,
-                    totalMarks: total,
+                    score: earnedScore,
+                    totalMarks: maxMarks,
                     percentage: percentage,
+                    correctCount,
+                    wrongCount,
+                    unattemptedCount,
                     testTitle: testTitle,
                     streak: res?.data?.streak || res?.streak,
                     streakUpdated: res?.data?.streakUpdated || res?.streakUpdated,
@@ -143,11 +172,14 @@ const TestScreen = ({ route, navigation }) => {
                 });
 
             } catch (err) {
-                // Fallback: show local results even if backend fails to record (better UX than error)
+                // Fallback: show local results even if backend fails to record
                 navigation.replace('NewTestResult', {
-                    score: correct,
-                    totalMarks: total,
+                    score: earnedScore,
+                    totalMarks: maxMarks,
                     percentage: percentage,
+                    correctCount,
+                    wrongCount,
+                    unattemptedCount,
                     testTitle: testTitle
                 });
             }
@@ -156,7 +188,7 @@ const TestScreen = ({ route, navigation }) => {
         if (unsolvedCount > 0) {
             Alert.alert(
                 "Final Submission",
-                `You have ${unsolvedCount} unanswered questions. Would you like to submit the test now?`,
+                `You have ${unsolvedCount} unanswered questions out of ${questions.length}. Would you like to submit now?`,
                 [
                     { text: "Cancel", style: "cancel" },
                     { text: "Submit Now", onPress: performSubmission }
@@ -164,7 +196,7 @@ const TestScreen = ({ route, navigation }) => {
             );
         } else {
             Alert.alert(
-                "Finish Test",
+                "Finish NEET Mock Test",
                 "Are you sure you want to submit your answers?",
                 [
                     { text: "Review", style: "cancel" },
@@ -180,10 +212,35 @@ const TestScreen = ({ route, navigation }) => {
         return `${mins}:${secs}`;
     };
 
-    if (isLoading || !currentQuestion) {
+    if (isLoading) {
         return (
             <View style={[styles.center, { backgroundColor: C.background }]}>
                 <ActivityIndicator color={C.primary} size="large" />
+            </View>
+        );
+    }
+
+    if (isError || !questions || questions.length === 0 || !currentQuestion) {
+        const errorMsg = isError ? (error?.data?.message || 'Failed to load exam details.') : 'This exam currently has no questions added to it.';
+        return (
+            <View style={[styles.center, { backgroundColor: C.background, padding: 20 }]}>
+                <Surface style={{ padding: 24, borderRadius: 24, alignItems: 'center', backgroundColor: C.surface, maxWidth: 360, width: '100%' }} elevation={3}>
+                    <IconButton icon="alert-circle-outline" iconColor="#F59E0B" size={54} style={{ margin: 0 }} />
+                    <Text style={{ fontSize: 20, fontWeight: 'bold', color: C.onSurface, marginTop: 12, textAlign: 'center' }}>
+                        {isError ? 'Error Loading Exam' : 'No Questions Available'}
+                    </Text>
+                    <Text style={{ fontSize: 13, color: C.onSurfaceVariant, marginTop: 8, textAlign: 'center', lineHeight: 20 }}>
+                        {errorMsg}
+                    </Text>
+                    <Button 
+                        mode="contained" 
+                        onPress={() => navigation.goBack()} 
+                        style={{ marginTop: 24, borderRadius: 14, width: '100%' }}
+                        contentStyle={{ height: 48 }}
+                    >
+                        Go Back
+                    </Button>
+                </Surface>
             </View>
         );
     }
@@ -262,35 +319,63 @@ const TestScreen = ({ route, navigation }) => {
         );
     }
 
+    const resolveImageUrl = (path) => {
+        if (!path || typeof path !== 'string') return null;
+        if (path.startsWith('http') || path.startsWith('file') || path.startsWith('content') || path.startsWith('data') || path.startsWith('blob')) return path;
+        let cleanPath = path.replace(/\\/g, '/');
+        if (cleanPath.includes('uploads/')) {
+            cleanPath = 'uploads/' + cleanPath.split('uploads/').pop();
+        } else {
+            cleanPath = cleanPath.replace(/^\//, '');
+        }
+        const baseUrl = getServerUrl();
+        return baseUrl.endsWith('/') ? `${baseUrl}${cleanPath}` : `${baseUrl}/${cleanPath}`;
+    };
+
     return (
         <View style={[styles.container, { backgroundColor: C.background }]}>
-            {/* 1. Header with Glassmorphism Effect */}
-            <LinearGradient colors={theme.dark ? [C.surface, C.background] : ['#FFFFFF', '#F8F9FB']} style={[styles.header, { borderBottomColor: C.outline }]}>
+            {/* 1. Sticky Compact Header */}
+            <LinearGradient
+                colors={theme.dark ? ['#1E1B4B', '#0F172A'] : ['#F4F4F5', '#E4E4E7']}
+                style={styles.header}
+            >
                 <View style={styles.headerTop}>
-                    <IconButton icon="close" size={24} iconColor={C.onSurface} onPress={() => navigation.goBack()} />
-                    <View style={styles.headerCenter}>
-                        <Text style={styles.headerSubtitle}>EXAM</Text>
-                        <Text style={[styles.headerTitle, { color: C.onSurface }]} numberOfLines={1}>{testTitle}</Text>
-                    </View>
-                    <Surface style={[styles.timerContainer, { backgroundColor: C.surfaceVariant }, timeLeft < 60 && styles.timerUrgent]} elevation={0}>
-                        <Text style={[styles.timerText, { color: C.onSurfaceVariant }, timeLeft < 60 && { color: '#FF3B30' }]}>
-                            {formatTime(timeLeft)}
+                    <TouchableOpacity style={styles.exitBtn} onPress={() => {
+                        Alert.alert("Quit Assessment?", "Progress will be lost.", [
+                            { text: "Continue Test", style: "cancel" },
+                            { text: "Quit", onPress: () => navigation.goBack(), style: 'destructive' }
+                        ]);
+                    }}>
+                        <IconButton icon="close" iconColor={C.onSurface} size={20} />
+                    </TouchableOpacity>
+
+                    <Text style={[styles.testTitle, { color: C.onSurface }]} numberOfLines={1}>
+                        {testTitle}
+                    </Text>
+
+                    <TouchableOpacity 
+                        style={[styles.paletteTrigger, { backgroundColor: theme.dark ? '#312E81' : '#E0E7FF' }]} 
+                        onPress={() => setShowNav(true)}
+                    >
+                        <IconButton icon="view-grid-outline" iconColor={C.primary} size={16} style={{ margin: 0 }} />
+                        <Text style={[styles.paletteTriggerText, { color: C.primary }]}>
+                            {Object.keys(answers).length}/{questions.length}
                         </Text>
+                    </TouchableOpacity>
+
+                    <Surface style={[styles.timerBadge, { backgroundColor: theme.dark ? '#312E81' : '#E0E7FF', marginLeft: 6 }]} elevation={0}>
+                        <IconButton icon="clock-outline" iconColor={C.primary} size={16} style={{ margin: 0 }} />
+                        <Text style={[styles.timerText, { color: C.primary }]}>{formatTime(timeLeft)}</Text>
                     </Surface>
                 </View>
 
-                <View style={styles.progressSection}>
+                {/* Progress bar */}
+                <View style={styles.progressContainer}>
                     <ProgressBar
                         progress={(currentQuestionIndex + 1) / questions.length}
                         color={C.primary}
                         style={styles.progressLine}
                     />
-                    <View style={styles.progressInfo}>
-                        <Text style={[styles.progressText, { color: C.onSurfaceVariant }]}>Question {currentQuestionIndex + 1}/{questions.length}</Text>
-                        <TouchableOpacity onPress={() => setShowNav(true)}>
-                            <Text style={[styles.navLink, { color: C.primary }]}>View All</Text>
-                        </TouchableOpacity>
-                    </View>
                 </View>
             </LinearGradient>
 
@@ -298,14 +383,29 @@ const TestScreen = ({ route, navigation }) => {
             <Animated.View style={[styles.content, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                     <Surface style={[styles.questionCard, { backgroundColor: C.surface, borderBottomColor: C.outline }]} elevation={1}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: C.primary }}>
+                                QUESTION {currentQuestionIndex + 1} OF {questions.length}
+                            </Text>
+                            <TouchableOpacity 
+                                onPress={toggleMarkForReview}
+                                style={[styles.reviewBadge, reviewed[currentQuestion._id] && styles.reviewBadgeActive]}
+                            >
+                                <IconButton 
+                                    icon={reviewed[currentQuestion._id] ? "bookmark" : "bookmark-outline"} 
+                                    iconColor={reviewed[currentQuestion._id] ? "#8B5CF6" : C.onSurfaceVariant} 
+                                    size={16} 
+                                    style={{ margin: 0 }} 
+                                />
+                                <Text style={[styles.reviewBadgeText, reviewed[currentQuestion._id] && { color: "#8B5CF6" }]}>
+                                    {reviewed[currentQuestion._id] ? "Marked for Review" : "Mark Review"}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
                         <Text style={[styles.questionText, { color: C.onSurface }]}>{currentQuestion.text}</Text>
-                        {currentQuestion.questionImage && (
+                        {(currentQuestion.questionImage || currentQuestion.image) && (
                             <Image
-                                source={{ 
-                                    uri: currentQuestion.questionImage.startsWith('http') 
-                                        ? currentQuestion.questionImage 
-                                        : `${getServerUrl()}/${currentQuestion.questionImage.replace(/\\/g, '/').replace(/^\//, '')}` 
-                                }}
+                                source={{ uri: resolveImageUrl(currentQuestion.questionImage || currentQuestion.image) }}
                                 style={[styles.questionImage, { backgroundColor: C.surfaceVariant }]}
                                 resizeMode="contain"
                             />
@@ -315,57 +415,39 @@ const TestScreen = ({ route, navigation }) => {
                     <View style={styles.optionsList}>
                         {currentQuestion.options.map((opt, idx) => {
                             const isSelected = userSelected === idx;
-                            const isCorrect = isAnswered && currentQuestion.correctAnswer === idx;
-                            const isWrong = isAnswered && isSelected && !isCorrect;
 
                             return (
                                 <TouchableOpacity
                                     key={idx}
                                     onPress={() => handleSelectAnswer(idx)}
-                                    disabled={isAnswered}
                                     activeOpacity={0.8}
                                 >
                                     <Surface style={[
                                         styles.optionItem,
                                         { backgroundColor: C.surface, borderColor: C.outline },
-                                        isSelected && { borderColor: C.primary, backgroundColor: theme.dark ? 'rgba(79, 70, 229, 0.1)' : '#F0F7FF' },
-                                        isCorrect && [styles.optionCorrect, theme.dark && { backgroundColor: 'rgba(52, 199, 89, 0.1)', borderColor: '#34C759' }],
-                                        isWrong && [styles.optionWrong, theme.dark && { backgroundColor: 'rgba(255, 59, 48, 0.1)', borderColor: '#FF3B30' }]
+                                        isSelected && { borderColor: C.primary, backgroundColor: theme.dark ? 'rgba(79, 70, 229, 0.15)' : '#F0F7FF', borderWidth: 2 },
                                     ]} elevation={0}>
                                         <View style={[
                                             styles.optionIndex,
                                             { backgroundColor: C.surfaceVariant },
                                             isSelected && { backgroundColor: C.primary },
-                                            isCorrect && { backgroundColor: '#34C759' },
-                                            isWrong && { backgroundColor: '#FF3B30' }
                                         ]}>
-                                            <Text style={[styles.optionIndexText, { color: C.onSurfaceVariant }, (isSelected || isAnswered) && { color: '#FFF' }]}>
+                                            <Text style={[styles.optionIndexText, { color: C.onSurfaceVariant }, isSelected && { color: '#FFF' }]}>
                                                 {String.fromCharCode(65 + idx)}
                                             </Text>
                                         </View>
-                                        <Text style={[styles.optionLabel, { color: C.onSurface }, (isCorrect || isWrong) && { fontWeight: '600' }]}>{opt}</Text>
-                                        {isCorrect && <IconButton icon="check-circle" iconColor="#34C759" size={20} />}
-                                        {isWrong && <IconButton icon="close-circle" iconColor="#FF3B30" size={20} />}
+                                        <Text style={[styles.optionLabel, { color: C.onSurface }, isSelected && { fontWeight: '700', color: C.primary }]}>{opt}</Text>
+                                        {isSelected && <IconButton icon="check-circle" iconColor={C.primary} size={20} />}
                                     </Surface>
                                 </TouchableOpacity>
                             );
                         })}
                     </View>
 
-                    {isAnswered && (currentQuestion.explanation?.trim() || currentQuestion.explanationImage) && (
-                        <AnimatedReanimated.View entering={FadeInDown} style={[styles.explanationSection, { backgroundColor: C.surfaceVariant, borderLeftColor: C.primary }]}>
-                            <Text style={[styles.explanationTitle, { color: C.primary }]}>Detailed Explanation</Text>
-                            {currentQuestion.explanation?.trim() ? (
-                                <Text style={[styles.explanationBody, { color: C.onSurfaceVariant }]}>{currentQuestion.explanation}</Text>
-                            ) : null}
-                            {currentQuestion.explanationImage && (
-                                <Image
-                                    source={{ uri: resolveImageUrl(currentQuestion.explanationImage) }}
-                                    style={[styles.explanationImage, { backgroundColor: C.surface }]}
-                                    resizeMode="contain"
-                                />
-                            )}
-                        </AnimatedReanimated.View>
+                    {answers[currentQuestion._id] !== undefined && (
+                        <TouchableOpacity onPress={() => handleSelectAnswer(answers[currentQuestion._id])} style={styles.clearBtn}>
+                            <Text style={styles.clearBtnText}>Clear Option Selection</Text>
+                        </TouchableOpacity>
                     )}
                 </ScrollView>
             </Animated.View>
@@ -386,30 +468,60 @@ const TestScreen = ({ route, navigation }) => {
                     labelStyle={styles.primaryBtnLabel}
                     onPress={currentQuestionIndex === questions.length - 1 ? handleFinish : () => animateTransition(currentQuestionIndex + 1)}
                 >
-                    {currentQuestionIndex === questions.length - 1 ? "FINISH" : (isAnswered ? "CONTINUE" : "SKIP")}
+                    {currentQuestionIndex === questions.length - 1 ? "FINISH TEST" : "NEXT QUESTION"}
                 </Button>
             </Surface>
 
             {/* 4. Question Navigation Modal */}
             <Portal>
                 <Modal visible={showNav} onDismiss={() => setShowNav(false)} contentContainerStyle={[styles.modalContent, { backgroundColor: C.surface }]}>
-                    <Text style={[styles.modalTitle, { color: C.onSurface }]}>Jump to Question</Text>
-                    <View style={styles.modalGrid}>
-                        {questions.map((_, i) => (
-                            <TouchableOpacity
-                                key={i}
-                                style={[
-                                    styles.gridItem,
-                                    { borderColor: C.outline },
-                                    answers[questions[i]._id] !== undefined && [styles.gridItemDone, { backgroundColor: C.primary, borderColor: C.primary }],
-                                    currentQuestionIndex === i && { borderColor: C.primary, borderWidth: 2 }
-                                ]}
-                                onPress={() => { animateTransition(i); setShowNav(false); }}
-                            >
-                                <Text style={[styles.gridText, { color: C.onSurfaceVariant }, answers[questions[i]._id] !== undefined && { color: '#FFF' }]}>{i + 1}</Text>
-                            </TouchableOpacity>
-                        ))}
+                    <Text style={[styles.modalTitle, { color: C.onSurface }]}>Question Palette</Text>
+                    
+                    {/* Status Legend */}
+                    <View style={styles.legendRow}>
+                        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#10B981' }]} /><Text style={styles.legendText}>Answered</Text></View>
+                        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#8B5CF6' }]} /><Text style={styles.legendText}>Review</Text></View>
+                        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#EF4444' }]} /><Text style={styles.legendText}>Visited</Text></View>
+                        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#CBD5E1' }]} /><Text style={styles.legendText}>Unvisited</Text></View>
                     </View>
+
+                    <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={styles.modalGrid}>
+                        {questions.map((q, i) => {
+                            const isAns = answers[q._id] !== undefined;
+                            const isRev = reviewed[q._id];
+                            const isVis = visited[i];
+                            
+                            let bg = '#E2E8F0';
+                            let textColor = '#475569';
+                            let borderC = C.outline;
+
+                            if (isAns) {
+                                bg = '#10B981'; textColor = '#FFF'; borderC = '#10B981';
+                            } else if (isRev) {
+                                bg = '#8B5CF6'; textColor = '#FFF'; borderC = '#8B5CF6';
+                            } else if (isVis) {
+                                bg = '#EF4444'; textColor = '#FFF'; borderC = '#EF4444';
+                            }
+
+                            return (
+                                <TouchableOpacity
+                                    key={i}
+                                    style={[
+                                        styles.gridItem,
+                                        { backgroundColor: bg, borderColor: borderC },
+                                        currentQuestionIndex === i && { borderWidth: 3, borderColor: '#3B82F6' }
+                                    ]}
+                                    onPress={() => { animateTransition(i); setShowNav(false); }}
+                                >
+                                    <Text style={[styles.gridText, { color: textColor }]}>{i + 1}</Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+
+                    <Button mode="contained" onPress={() => setShowNav(false)} style={{ marginTop: 15, borderRadius: 12 }}>
+                        Close Palette
+                    </Button>
                 </Modal>
             </Portal>
         </View>
@@ -516,7 +628,20 @@ const styles = StyleSheet.create({
     decentStartBtn: { height: 65, borderRadius: 20, overflow: 'hidden' },
     decentBtnGradient: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
     decentBtnText: { color: '#FFF', fontWeight: '900', fontSize: 16, letterSpacing: 1.5, marginLeft: 10 },
-    noMargin: { margin: 0 }
+    noMargin: { margin: 0 },
+
+    paletteTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
+    paletteTriggerText: { fontSize: 12, fontWeight: '800' },
+    reviewBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(148,163,184,0.1)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+    reviewBadgeActive: { backgroundColor: 'rgba(139,92,246,0.15)' },
+    reviewBadgeText: { fontSize: 11, fontWeight: '700', color: '#64748B' },
+    clearBtn: { marginTop: 12, alignSelf: 'center', padding: 8 },
+    clearBtnText: { fontSize: 12, fontWeight: '700', color: '#EF4444', textDecorationLine: 'underline' },
+
+    legendRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 15, paddingHorizontal: 10 },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    legendDot: { width: 10, height: 10, borderRadius: 5 },
+    legendText: { fontSize: 11, fontWeight: '700', color: '#64748B' },
 });
 
 export default TestScreen;

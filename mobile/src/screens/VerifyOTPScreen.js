@@ -42,7 +42,7 @@ const VerifyOTPScreen = ({ navigation, route }) => {
 
     return (
         <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.container}
         >
             <StatusBar style="light" />
@@ -50,7 +50,7 @@ const VerifyOTPScreen = ({ navigation, route }) => {
                 colors={['#1e3c72', '#2a5298']}
                 style={styles.background}
             >
-                <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                     <Animated.View entering={FadeInDown.duration(800)} style={styles.headerContainer}>
                         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
                             <IconButton icon="arrow-left" iconColor="#fff" size={24} />
@@ -111,7 +111,7 @@ const VerifyOTPScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     background: { flex: 1 },
-    scrollContent: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+    scrollContent: { flexGrow: 1, justifyContent: 'center', paddingTop: 30, paddingBottom: 60, paddingHorizontal: 20 },
     backBtn: { position: 'absolute', top: 0, left: -10, zIndex: 10 },
     headerContainer: { alignItems: 'center', marginBottom: 30, marginTop: 40 },
     logoCircle: {

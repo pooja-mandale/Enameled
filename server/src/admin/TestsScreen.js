@@ -8,6 +8,7 @@ import { Text, FAB, Card, IconButton, Modal, Portal, TextInput, Button, Activity
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useGetAllTestsQuery, useCreateTestMutation, useUpdateTestMutation, useDeleteTestMutation } from '../redux/apis/testApi';
 import { useGetAllSubjectsQuery, useGetChaptersBySubjectQuery } from '../redux/apis/contentApi';
+import BrandHeader from '../components/BrandHeader';
 
 const TestsScreen = ({ navigation }) => {
     const theme = useTheme();
@@ -164,6 +165,8 @@ const TestsScreen = ({ navigation }) => {
 
     return (
         <Animated.View style={styles.container} layout={LinearTransition.springify()}>
+            <BrandHeader title="Manage Tests" subtitle="Assessment Management" showBack navigation={navigation} />
+
             <FlatList
                 data={filteredTests}
                 keyExtractor={(item) => item._id}
@@ -340,54 +343,69 @@ const TestsScreen = ({ navigation }) => {
             />
 
             <Portal>
-                <Modal visible={visible} onDismiss={hideModal} contentContainerStyle={styles.modal}>
+                <Modal visible={visible} onDismiss={hideModal} contentContainerStyle={[styles.modal, { backgroundColor: theme.dark ? '#1E293B' : '#FFFFFF' }]}>
                     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
-                        <Text style={styles.modalTitle}>{editingTestId ? 'Update Test' : 'New Test'}</Text>
+                        <Text style={[styles.modalTitle, { color: theme.dark ? '#F8FAFC' : '#0F172A' }]}>{editingTestId ? 'Update Test' : 'New Test'}</Text>
                         <TextInput label="Test Title" value={title} onChangeText={setTitle} style={styles.input} mode="outlined" />
 
-                        <View style={styles.radioGroup}>
-                            <Text style={styles.label}>Type:</Text>
-                            <RadioButton.Group onValueChange={newValue => setType(newValue)} value={type}>
-                                <View style={styles.radioItem}><RadioButton value="daily" /><Text>Daily</Text></View>
-                                <View style={styles.radioItem}><RadioButton value="chapter-wise" /><Text>Chapter</Text></View>
-                                <View style={styles.radioItem}><RadioButton value="mock" /><Text>Mock</Text></View>
-                            </RadioButton.Group>
-                        </View>
+                        <Text style={[styles.label, { color: theme.dark ? '#F8FAFC' : '#0F172A' }]}>Test Type</Text>
+                        <SegmentedButtons
+                            value={type}
+                            onValueChange={setType}
+                            buttons={[
+                                { value: 'daily', label: 'Daily' },
+                                { value: 'chapter-wise', label: 'Chapter' },
+                                { value: 'mock', label: 'Mock' },
+                            ]}
+                            style={{ marginBottom: 16 }}
+                        />
 
                         <TextInput label="Duration (mins)" value={duration} onChangeText={setDuration} keyboardType="numeric" style={styles.input} mode="outlined" />
 
                         {type === 'mock' && (
-                            <View style={styles.radioGroup}>
-                                <Text style={styles.label}>Module:</Text>
-                                <RadioButton.Group onValueChange={newValue => setMockModule(newValue)} value={mockModule}>
-                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                                        {[1, 2, 3, 4, 5, 6].map(m => (
-                                            <View key={m} style={styles.radioItem}><RadioButton value={m.toString()} /><Text>M{m}</Text></View>
-                                        ))}
-                                    </View>
-                                </RadioButton.Group>
+                            <View style={{ marginBottom: 16 }}>
+                                <Text style={[styles.label, { color: theme.dark ? '#F8FAFC' : '#0F172A' }]}>Mock Module</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row', marginTop: 6, marginBottom: 6 }}>
+                                    {[1, 2, 3, 4, 5, 6].map(m => (
+                                        <TouchableOpacity
+                                            key={`mod-pill-${m}`}
+                                            onPress={() => setMockModule(m.toString())}
+                                            style={{
+                                                paddingHorizontal: 16,
+                                                paddingVertical: 10,
+                                                borderRadius: 12,
+                                                marginRight: 8,
+                                                backgroundColor: mockModule === m.toString() ? theme.colors.primary : (theme.dark ? '#334155' : '#E2E8F0'),
+                                            }}
+                                        >
+                                            <Text style={{ color: mockModule === m.toString() ? '#FFFFFF' : (theme.dark ? '#F8FAFC' : '#0F172A'), fontWeight: '700' }}>
+                                                M{m}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
                             </View>
                         )}
 
                         {type === 'mock' && mockModule === '6' && (
-                            <View>
-                                <View style={{ flexDirection: 'row', gap: 10 }}>
-                                    <TextInput label="Class (e.g. 11th, 12th)" value={className} onChangeText={setClassName} style={[styles.input, { flex: 1 }]} mode="outlined" />
-                                    <TextInput label="Unit #" value={unitNumber} onChangeText={setUnitNumber} keyboardType="numeric" style={[styles.input, { width: 80 }]} mode="outlined" />
+                            <View style={{ marginBottom: 16 }}>
+                                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+                                    <TextInput label="Class (e.g. 11th, 12th)" value={className} onChangeText={setClassName} style={[styles.input, { flex: 1, marginBottom: 0 }]} mode="outlined" />
+                                    <TextInput label="Unit #" value={unitNumber} onChangeText={setUnitNumber} keyboardType="numeric" style={[styles.input, { width: 90, marginBottom: 0 }]} mode="outlined" />
                                 </View>
                                 {existingClasses.length > 0 && (
-                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, marginTop: -5 }}>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12, marginTop: 4 }}>
                                         {existingClasses.map(c => (
-                                            <Button key={c} mode="outlined" compact style={{ marginRight: 8 }} onPress={() => setClassName(c)} labelStyle={{ fontSize: 10 }}>{c}</Button>
+                                            <Button key={c} mode="outlined" compact style={{ marginRight: 8 }} onPress={() => setClassName(c)} labelStyle={{ fontSize: 11 }}>{c}</Button>
                                         ))}
                                     </ScrollView>
                                 )}
 
                                 <TextInput label="Unit Name (e.g. Mechanics)" value={unitName} onChangeText={setUnitName} style={styles.input} mode="outlined" />
                                 {existingUnits.length > 0 && (
-                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, marginTop: -5 }}>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12, marginTop: 4 }}>
                                         {existingUnits.map(u => (
-                                            <Button key={u} mode="outlined" compact style={{ marginRight: 8 }} onPress={() => setUnitName(u)} labelStyle={{ fontSize: 10 }}>{u}</Button>
+                                            <Button key={u} mode="outlined" compact style={{ marginRight: 8 }} onPress={() => setUnitName(u)} labelStyle={{ fontSize: 11 }}>{u}</Button>
                                         ))}
                                     </ScrollView>
                                 )}
@@ -396,7 +414,7 @@ const TestsScreen = ({ navigation }) => {
 
                         {type !== 'mock' && (
                             <View style={styles.subjectContainer}>
-                                <Text style={styles.label}>Select Subject:</Text>
+                                <Text style={[styles.label, { color: theme.dark ? '#F8FAFC' : '#0F172A' }]}>Select Subject:</Text>
                                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
                                     {subjects.map(item => (
                                         <Button
@@ -416,7 +434,7 @@ const TestsScreen = ({ navigation }) => {
 
                         {type === 'chapter-wise' && selectedSubject && (
                             <View style={styles.subjectContainer}>
-                                <Text style={styles.label}>Select Category:</Text>
+                                <Text style={[styles.label, { color: theme.dark ? '#F8FAFC' : '#0F172A' }]}>Select Category:</Text>
                                 <SegmentedButtons
                                     value={category}
                                     onValueChange={setCategory}
@@ -475,7 +493,19 @@ const styles = StyleSheet.create({
     card: { marginBottom: 15, borderRadius: 20, borderWidth: 1 },
     fab: { position: 'absolute', margin: 20, right: 0, bottom: 80, backgroundColor: '#1A1C1E', borderRadius: 20 },
     emptyText: { textAlign: 'center', marginTop: 50, fontSize: 14, fontWeight: '500' },
-    modal: { padding: 25, margin: 20, borderRadius: 25, maxHeight: '90%' },
+    modal: {
+        padding: 24,
+        width: '90%',
+        maxWidth: 550,
+        alignSelf: 'center',
+        borderRadius: 24,
+        maxHeight: '85%',
+        elevation: 24,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.4,
+        shadowRadius: 20
+    },
     modalTitle: { fontSize: 22, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
     label: { fontSize: 13, fontWeight: 'bold', marginBottom: 8, marginTop: 5 },
     input: { marginBottom: 15, backgroundColor: 'transparent' },

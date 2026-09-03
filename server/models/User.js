@@ -46,6 +46,33 @@ const userSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    fcmToken: {
+        type: String,
+        default: ''
+    },
+    questionProgress: {
+        type: Map,
+        of: Number,
+        default: {}
+    },
+    solvedQuestions: [{
+        questionId: String,
+        chapterId: String,
+        subjectId: String,
+        isCorrect: Boolean,
+        solvedAt: { type: Date, default: Date.now }
+    }],
+    completedChapters: [{
+        chapterId: String,
+        subjectId: String,
+        completedAt: { type: Date, default: Date.now }
+    }],
+    activityLogs: [{
+        action: String,
+        subjectName: String,
+        chapterTitle: String,
+        timestamp: { type: Date, default: Date.now }
+    }],
     createdAt: {
         type: Date,
         default: Date.now

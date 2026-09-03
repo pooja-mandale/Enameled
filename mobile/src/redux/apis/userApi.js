@@ -1,23 +1,6 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import { getBaseUrl } from '../../utils/config';
-import { logout } from '../slices/authSlice';
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { baseQueryWithReauth } from './baseQuery';
 
-const rawBaseQuery = fetchBaseQuery({
-    baseUrl: getBaseUrl(),
-    prepareHeaders: (headers, { getState }) => {
-        const token = getState().auth?.token;
-        if (token) headers.set('authorization', `Bearer ${token}`);
-        return headers;
-    },
-});
-
-const baseQueryWithReauth = async (args, api, extraOptions) => {
-    const result = await rawBaseQuery(args, api, extraOptions);
-    if (result?.error?.status === 401) {
-        api.dispatch(logout());
-    }
-    return result;
-};
 
 export const userApi = createApi({
     reducerPath: 'userApi',

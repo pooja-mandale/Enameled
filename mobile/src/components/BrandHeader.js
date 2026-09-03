@@ -13,6 +13,14 @@ const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMen
     const dispatch = useDispatch();
     const insets = useSafeAreaInsets();
 
+    const handleBackPress = () => {
+        if (navigation && navigation.canGoBack()) {
+            navigation.goBack();
+        } else {
+            navigation.navigate('MainTabs');
+        }
+    };
+
     const handleMenuPress = () => {
         if (onMenuPress) {
             onMenuPress();
@@ -40,12 +48,13 @@ const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMen
                 <View style={styles.headerContent}>
                     <View style={styles.leftSection}>
                         {showBack ? (
-                            <TouchableOpacity onPress={() => navigation?.goBack()} style={styles.iconCircle}>
+                            <TouchableOpacity onPress={handleBackPress} style={styles.iconCircle} activeOpacity={0.7}>
                                 <IconButton
                                     icon="arrow-left"
                                     iconColor="#fff"
                                     size={24}
                                     style={{ margin: 0 }}
+                                    onPress={handleBackPress}
                                 />
                             </TouchableOpacity>
                         ) : (
@@ -67,11 +76,13 @@ const BrandHeader = ({ title, subtitle, showBack, rightIcon, onRightPress, onMen
                             </View>
                         ) : (
                             <View style={styles.brandRow}>
-                                <Image
-                                    source={require('../../assets/logo.png')}
-                                    style={styles.logo}
-                                    resizeMode="contain"
-                                />
+                                <View style={styles.logoContainer}>
+                                    <Image
+                                        source={require('../../assets/adaptive-icon.png')}
+                                        style={styles.logo}
+                                        resizeMode="contain"
+                                    />
+                                </View>
                                 <View style={styles.textContainer}>
                                     <Text style={styles.brandName}>Enamel</Text>
                                     {title && <Text style={styles.pageTitle} numberOfLines={1}>{title}</Text>}
@@ -148,11 +159,23 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginLeft: 10,
     },
-    logo: {
+    logoContainer: {
         width: 38,
         height: 38,
         borderRadius: 10,
         backgroundColor: '#fff',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 3,
+        elevation: 3,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 4,
+    },
+    logo: {
+        width: '100%',
+        height: '100%',
     },
     textContainer: {
         marginLeft: 12,

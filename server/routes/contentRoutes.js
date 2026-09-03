@@ -1,12 +1,24 @@
 const express = require('express');
 const contentController = require('../controllers/contentController');
+const carouselController = require('../controllers/carouselController');
 const authController = require('../controllers/authController');
 const { uploadDisk } = require('../utils/multer');
 
 const router = express.Router();
 
-// Public or Protected? Most seem to require auth for subscription checks
+// Protect all routes after this middleware
 router.use(authController.protect);
+
+router.post('/upload-image', uploadDisk.any(), contentController.uploadImage);
+
+// Carousels
+router.route('/carousels')
+    .get(carouselController.getCarousels)
+    .post(authController.restrictTo('admin'), uploadDisk.single('image'), carouselController.createCarousel);
+
+router.route('/carousels/:id')
+    .patch(authController.restrictTo('admin'), uploadDisk.single('image'), carouselController.updateCarousel)
+    .delete(authController.restrictTo('admin'), carouselController.deleteCarousel);
 
 router.route('/subjects')
     .get(contentController.getAllSubjects)
@@ -42,3 +54,4 @@ router.route('/materials/:id')
     .delete(authController.restrictTo('admin'), contentController.deleteMaterial);
 
 module.exports = router;
+

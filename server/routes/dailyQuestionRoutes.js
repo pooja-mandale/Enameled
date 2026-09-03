@@ -2,6 +2,8 @@ const express = require('express');
 const dailyQuestionController = require('../controllers/dailyQuestionController');
 const authController = require('../controllers/authController');
 
+const { uploadDisk } = require('../utils/multer');
+
 const router = express.Router();
 
 router.use(authController.protect);
@@ -13,10 +15,10 @@ router.use(authController.restrictTo('admin'));
 
 router.route('/')
     .get(dailyQuestionController.getAllDailyQuestions)
-    .post(dailyQuestionController.createDailyQuestion);
+    .post(uploadDisk.any(), dailyQuestionController.createDailyQuestion);
 
 router.route('/:id')
-    .patch(dailyQuestionController.updateDailyQuestion)
+    .patch(uploadDisk.any(), dailyQuestionController.updateDailyQuestion)
     .delete(dailyQuestionController.deleteDailyQuestion);
 
 module.exports = router;

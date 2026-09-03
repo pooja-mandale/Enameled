@@ -36,6 +36,19 @@ const ProfileScreen = ({ navigation }) => {
     const [passwordData, setPasswordData] = useState({ currentPassword: '', password: '', passwordConfirm: '' });
     const [secureEntries, setSecureEntries] = useState({ current: true, new: true, confirm: true });
 
+    const handleGoBack = () => {
+        if (navigation && navigation.canGoBack()) {
+            navigation.goBack();
+        } else {
+            const isAdmin = user?.role === 'admin' || user?.email === 'admin@gmail.com';
+            if (isAdmin) {
+                navigation.navigate('AdminDashboard');
+            } else {
+                navigation.navigate('MainTabs');
+            }
+        }
+    };
+
     const handleLogout = () => {
         if (Platform.OS === 'web') {
             if (window.confirm('Logout? Leaving so soon?')) {
@@ -137,12 +150,12 @@ const ProfileScreen = ({ navigation }) => {
                     start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
                 >
                     <View style={styles.topNav}>
-                        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.navCircle}>
-                            <IconButton icon="chevron-left" iconColor="#fff" size={26} style={{ margin: 0 }} />
+                        <TouchableOpacity onPress={handleGoBack} style={styles.navCircle} activeOpacity={0.7}>
+                            <IconButton icon="chevron-left" iconColor="#fff" size={26} style={{ margin: 0 }} onPress={handleGoBack} />
                         </TouchableOpacity>
                         <Text style={styles.headerTitle}>My Profile</Text>
-                        <TouchableOpacity onPress={handleLogout} style={styles.navCircle}>
-                            <IconButton icon="logout-variant" iconColor="#fff" size={22} style={{ margin: 0 }} />
+                        <TouchableOpacity onPress={handleLogout} style={styles.navCircle} activeOpacity={0.7}>
+                            <IconButton icon="logout-variant" iconColor="#fff" size={22} style={{ margin: 0 }} onPress={handleLogout} />
                         </TouchableOpacity>
                     </View>
                 </LinearGradient>
@@ -356,7 +369,7 @@ const styles = StyleSheet.create({
     container: { flex: 1 },
 
     // Header
-    headerWrapper: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: -1 },
+    headerWrapper: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 100 },
     headerGradient: { paddingBottom: 24, paddingHorizontal: 20, borderBottomLeftRadius: 40, borderBottomRightRadius: 40 },
     topNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
     navCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },

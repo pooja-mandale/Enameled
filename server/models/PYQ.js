@@ -19,6 +19,7 @@ const pyqSchema = new mongoose.Schema({
     explanation: String,
     explanationImage: String,
     questionImage: String,
+    image: String,
     questions: [{
         question: String,
         text: String,
@@ -28,6 +29,7 @@ const pyqSchema = new mongoose.Schema({
         explanation: String,
         explanationImage: String,
         questionImage: String,
+        image: String,
         year: String
     }],
     createdAt: {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, ScrollView, Image, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Dimensions, ScrollView, Image, Alert, Keyboard } from 'react-native';
 import { TextInput, Button, Text, HelperText, useTheme, Surface } from 'react-native-paper';
 import { useDispatch } from 'react-redux';
 import { useRegisterMutation } from '../redux/apis/authApi';
@@ -21,8 +21,22 @@ const RegisterScreen = ({ navigation }) => {
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [isKeyboardVisible, setKeyboardVisible] = useState(false);
 
     const [register, { isLoading: isRegistering, isError: isRegError, error: regError }] = useRegisterMutation();
+
+    useEffect(() => {
+        const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+        const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+        const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+
+        return () => {
+            showSub.remove();
+            hideSub.remove();
+        };
+    }, []);
 
     const handleRegister = async () => {
         const trimmedName = name.trim();
@@ -86,21 +100,25 @@ const RegisterScreen = ({ navigation }) => {
             >
                 <ScrollView 
                     style={{ flex: 1 }}
-                    contentContainerStyle={styles.scrollContent} 
+                    contentContainerStyle={isKeyboardVisible ? styles.scrollContentKeyboard : styles.scrollContentNormal} 
                     showsVerticalScrollIndicator={false}
-                    keyboardShouldPersistTaps="always"
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    automaticallyAdjustKeyboardInsets={true}
                 >
 
-                    <Animated.View entering={FadeInDown.duration(800)} style={styles.headerContainer}>
-                        <Surface style={[styles.logoCircle, { backgroundColor: '#fff' }]} elevation={4}>
+                    <Animated.View entering={FadeInDown.duration(800)} style={[styles.headerContainer, isKeyboardVisible && styles.headerContainerKeyboard]}>
+                        <Surface style={[styles.logoCircle, { backgroundColor: '#fff' }, isKeyboardVisible && styles.logoCircleKeyboard]} elevation={4}>
                             <Image
-                                source={require('../../assets/icon.png')}
-                                style={styles.logoImage}
+                                source={require('../../assets/logo.png')}
+                                style={isKeyboardVisible ? styles.logoImageKeyboard : styles.logoImage}
                                 resizeMode="contain"
                             />
                         </Surface>
-                        <Text style={[styles.appTitleText, { color: '#fff' }]}>Create Account</Text>
-                        <Text style={[styles.tagline, { color: 'rgba(255,255,255,0.85)' }]}>Unlock your personalized learning path</Text>
+                        <Text style={[styles.appTitleText, { color: '#fff' }, isKeyboardVisible && styles.appTitleTextKeyboard]}>Create Account</Text>
+                        {!isKeyboardVisible && (
+                            <Text style={[styles.tagline, { color: 'rgba(255,255,255,0.85)' }]}>Unlock your personalized learning path</Text>
+                        )}
                     </Animated.View>
 
                     <Animated.View entering={FadeInUp.delay(300).duration(800)} style={styles.formWrapper}>
@@ -198,18 +216,33 @@ const RegisterScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     background: { flex: 1 },
-    scrollContent: { flexGrow: 1, paddingVertical: 60, paddingHorizontal: 20, alignItems: 'center' },
+    // Keyboard closed (normal screen): 100% original full centered layout
+    scrollContentNormal: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 30, paddingBottom: 40, paddingHorizontal: 20 },
+    // Keyboard open: compact header & bottom scroll padding so Register button is visible
+    scrollContentKeyboard: { flexGrow: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 220, paddingHorizontal: 20 },
 
     // Header
-    headerContainer: { alignItems: 'center', marginBottom: 25 },
+    headerContainer: { alignItems: 'center', marginBottom: 20 },
+    headerContainerKeyboard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+
     logoCircle: {
-        width: 80, height: 80,
-        borderRadius: 20,
+        width: 70, height: 70,
+        borderRadius: 18,
         justifyContent: 'center', alignItems: 'center',
-        marginBottom: 15,
+        marginBottom: 10,
     },
+    logoCircleKeyboard: {
+        width: 36, height: 36,
+        borderRadius: 10,
+        marginBottom: 0
+    },
+
     logoImage: { width: 55, height: 55 },
+    logoImageKeyboard: { width: 26, height: 26 },
+
     appTitleText: { fontSize: 32, fontWeight: '900', letterSpacing: 1 },
+    appTitleTextKeyboard: { fontSize: 20, letterSpacing: 0.5 },
+
     tagline: { fontSize: 13, textAlign: 'center', fontWeight: '500' },
 
     // Card

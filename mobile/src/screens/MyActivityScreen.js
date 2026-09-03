@@ -59,15 +59,31 @@ const MyActivityScreen = ({ route, navigation }) => {
     const activityData = data?.data;
     const user = activityData?.user;
     const stats = activityData?.stats;
-
     const subjects = activityData?.subjectProgress || [];
+    const recentActivity = activityData?.recentActivity || [];
+
+    const formatActivityTime = (ts) => {
+        if (!ts) return '';
+        const d = new Date(ts);
+        const now = new Date();
+        const diffMs = now.getTime() - d.getTime();
+        const diffMins = Math.floor(diffMs / (1000 * 60));
+        const diffHours = Math.floor(diffMins / 60);
+
+        if (diffMins < 1) return 'Just now';
+        if (diffMins < 60) return `${diffMins}m ago`;
+        if (diffHours < 24) return `${diffHours}h ago`;
+        return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${d.getMinutes() < 10 ? '0' : ''}${d.getMinutes()}`;
+    };
 
     const isAttendanceMarkedToday = () => {
         if (!user?.attendance || !Array.isArray(user.attendance)) return false;
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         return user.attendance.some(entry => {
-            const d = new Date(entry.date);
+            const entryDate = typeof entry === 'string' || entry instanceof Date ? entry : entry?.date;
+            if (!entryDate) return false;
+            const d = new Date(entryDate);
             d.setHours(0, 0, 0, 0);
             return d.getTime() === today.getTime();
         });
@@ -94,7 +110,7 @@ const MyActivityScreen = ({ route, navigation }) => {
                 refreshControl={<RefreshControl refreshing={isLoading} onRefresh={onRefresh} />}
             >
                 {/* Daily Goal Card */}
-                <Surface style={styles.goalCard} elevation={5} >
+                <Surface style={styles.goalCard} elevation={5}>
                     <LinearGradient colors={['#1A237E', '#3949AB']} style={styles.goalGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
                         <View style={styles.goalHeader}>
                             <View>
@@ -109,12 +125,12 @@ const MyActivityScreen = ({ route, navigation }) => {
                         <View style={styles.goalStatsRow}>
                             <View style={styles.goalStatItem}>
                                 <Text style={styles.goalStatValue}>{stats?.questionsSolvedToday || 0}</Text>
-                                <Text style={styles.goalStatLabel}>Solved</Text>
+                                <Text style={styles.goalStatLabel}>Solved Today</Text>
                             </View>
                             <Divider style={styles.vDivider} />
                             <View style={styles.goalStatItem}>
                                 <Text style={styles.goalStatValue}>{stats?.chaptersSolvedToday || 0}</Text>
-                                <Text style={styles.goalStatLabel}>Chapter</Text>
+                                <Text style={styles.goalStatLabel}>Chapters</Text>
                             </View>
                             <Divider style={styles.vDivider} />
                             <View style={styles.goalStatItem}>
@@ -127,7 +143,6 @@ const MyActivityScreen = ({ route, navigation }) => {
                     </LinearGradient>
                 </Surface>
 
-
                 {/* Progress Tree Section */}
                 <View style={styles.treeSection}>
                     <View style={styles.sectionHeader}>
@@ -138,6 +153,45 @@ const MyActivityScreen = ({ route, navigation }) => {
                     {subjects.map(sub => (
                         <TreeBranch key={sub.id} {...sub} />
                     ))}
+                </View>
+
+                {/* Recent Activity Log Feed */}
+                <View style={[styles.treeSection, { marginTop: 25 }]}>
+                    <View style={styles.sectionHeader}>
+                        <Text style={[styles.sectionLabel, { color: C.textPrimary }]}>Recent Activity</Text>
+                        <Text style={[styles.sectionValue, { color: C.textMuted }]}>{recentActivity.length} items logged</Text>
+                    </View>
+
+                    {recentActivity.length === 0 ? (
+                        <Surface style={[styles.emptyBox, { backgroundColor: C.card }]} elevation={1}>
+                            <IconButton icon="clipboard-text-outline" size={32} iconColor="#aaa" />
+                            <Text style={[styles.emptyText, { color: C.textMuted }]}>
+                                No recent activity yet. Solve questions in Botany or any chapter to see logs here!
+                            </Text>
+                        </Surface>
+                    ) : (
+                        recentActivity.map((log, idx) => (
+                            <Surface key={log._id || idx} style={[styles.activityItem, { backgroundColor: C.card }]} elevation={1}>
+                                <View style={[styles.activityIconBadge, { backgroundColor: theme.dark ? '#1E293B' : '#EEF2FF' }]}>
+                                    <IconButton 
+                                        icon={log.action?.includes('Correct') || log.action?.includes('Solved') ? "check-circle" : "file-document-edit-outline"} 
+                                        iconColor={log.action?.includes('Correct') || log.action?.includes('Solved') ? "#10B981" : "#6366F1"} 
+                                        size={20} 
+                                        style={{ margin: 0 }}
+                                    />
+                                </View>
+                                <View style={styles.activityInfo}>
+                                    <Text style={[styles.activityAction, { color: C.textPrimary }]}>
+                                        {log.action} • <Text style={{ color: '#6366F1', fontWeight: 'bold' }}>{log.subjectName}</Text>
+                                    </Text>
+                                    <Text style={[styles.activityChapter, { color: C.textMuted }]} numberOfLines={1}>
+                                        {log.chapterTitle}
+                                    </Text>
+                                </View>
+                                <Text style={styles.activityTime}>{formatActivityTime(log.timestamp)}</Text>
+                            </Surface>
+                        ))
+                    )}
                 </View>
 
                 <View style={{ height: 100 }} />
@@ -250,7 +304,49 @@ const styles = StyleSheet.create({
     },
     leafTitle: { fontSize: 14, color: '#555', fontWeight: '500' },
     leafPercent: { fontSize: 12, color: '#999', fontWeight: 'bold' },
-    leafProgress: { height: 6, borderRadius: 3 }
+    leafProgress: { height: 6, borderRadius: 3 },
+
+    // Activity Feed Item Styles
+    emptyBox: {
+        padding: 20,
+        borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    emptyText: {
+        fontSize: 12,
+        textAlign: 'center',
+        marginTop: 4,
+        lineHeight: 18,
+    },
+    activityItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 16,
+        marginBottom: 10,
+    },
+    activityIconBadge: {
+        borderRadius: 12,
+        marginRight: 12,
+    },
+    activityInfo: {
+        flex: 1,
+    },
+    activityAction: {
+        fontSize: 14,
+        fontWeight: '700',
+    },
+    activityChapter: {
+        fontSize: 12,
+        marginTop: 2,
+    },
+    activityTime: {
+        fontSize: 11,
+        color: '#94A3B8',
+        fontWeight: '600',
+        marginLeft: 8,
+    },
 });
 
 export default MyActivityScreen;
